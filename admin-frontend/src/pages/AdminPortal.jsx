@@ -43,7 +43,7 @@ import Logout from '@mui/icons-material/Logout';
 import Monitor from '@mui/icons-material/Monitor';
 import PersonAdd from '@mui/icons-material/PersonAdd';
 import Settings from '@mui/icons-material/Settings';
-import { apiRequest, getToken } from '../api/client';
+import { API_BASE, apiRequest, getToken } from '../api/client';
 import BiometricScanner from '../components/BiometricScanner';
 import TimePicker12h from '../components/TimePicker12h';
 import { useAuth } from '../context/AuthContext';
@@ -263,7 +263,7 @@ export default function AdminPortal() {
   };
 
   const handleExportCsv = async () => {
-    const res = await fetch(`/api/attendance/export?date=${filterDate}`, {
+    const res = await fetch(`${API_BASE}/api/attendance/export?date=${filterDate}`, {
       headers: { Authorization: `Bearer ${getToken()}` },
     });
     const blob = await res.blob();
