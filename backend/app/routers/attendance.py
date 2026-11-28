@@ -351,8 +351,47 @@ def mark_attendance(
     }
 
 
+def _build_attendance_report_summary(logs: list[AttendanceLog]) -> dict:
+    total_records = len(logs)
+    present_count = sum(1 for l in logs if l.status == "present")
+    late_count = sum(1 for l in logs if l.status == "late")
+    half_day_count = sum(1 for l in logs if l.status == "half_day")
+    early_exit_count = sum(1 for l in logs if l.status == "early_exit")
+    short_attendance_count = sum(1 for l in logs if l.status == "short_attendance")
+    active_open_count = sum(1 for l in logs if l.check_out_at is None)
+
+    total_duration_minutes = sum((l.duration_minutes or 0) for l in logs)
+    total_late_minutes = sum((l.late_minutes or 0) for l in logs)
+    total_early_leave_minutes = sum((l.early_leave_minutes or 0) for l in logs)
+    total_credit = sum(float(l.attendance_credit if l.attendance_credit is not None else 1.0) for l in logs)
+
+    unique_days = len({l.attendance_date for l in logs})
+    attendance_rate_pct = round((total_credit / total_records) * 100, 1) if total_records > 0 else 0.0
+    on_time_pct = round((present_count / total_records) * 100, 1) if total_records > 0 else 0.0
+
+    return {
+        "total_records": total_records,
+        "unique_days": unique_days,
+        "present_count": present_count,
+        "late_count": late_count,
+        "half_day_count": half_day_count,
+        "early_exit_count": early_exit_count,
+        "short_attendance_count": short_attendance_count,
+        "active_open_count": active_open_count,
+        "total_duration_minutes": total_duration_minutes,
+        "total_duration_formatted": _format_duration(total_duration_minutes) or "0m",
+        "total_late_minutes": total_late_minutes,
+        "total_early_leave_minutes": total_early_leave_minutes,
+        "attendance_rate_pct": attendance_rate_pct,
+        "on_time_pct": on_time_pct,
+    }
+
+
 @router.get("/my")
 def my_attendance(
+    from_date: str | None = None,
+    to_date: str | None = None,
+    status_filter: str | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -362,19 +401,132 @@ def my_attendance(
         .first()
     )
     if not member:
-        return {"logs": []}
+        return {"logs": [], "summary": _build_attendance_report_summary([])}
 
-    logs = (
-        db.query(AttendanceLog)
-        .filter(
-            AttendanceLog.organization_id == current_user.organization_id,
-            AttendanceLog.member_id == member.id,
-        )
-        .order_by(AttendanceLog.check_in_at.desc())
-        .limit(100)
-        .all()
+    query = db.query(AttendanceLog).filter(
+        AttendanceLog.organization_id == current_user.organization_id,
+        AttendanceLog.member_id == member.id,
     )
-    return {"logs": [_serialize_log(l, member) for l in logs]}
+    if from_date:
+        query = query.filter(AttendanceLog.attendance_date >= from_date)
+    if to_date:
+        query = query.filter(AttendanceLog.attendance_date <= to_date)
+    if status_filter:
+        query = query.filter(AttendanceLog.status == status_filter)
+
+    logs = query.order_by(AttendanceLog.check_in_at.desc()).limit(365).all()
+    return {
+        "logs": [_serialize_log(l, member) for l in logs],
+        "summary": _build_attendance_report_summary(logs),
+    }
+
+
+@router.get("/my/export")
+def export_my_attendance_csv(
+    from_date: str | None = None,
+    to_date: str | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    member = (
+        db.query(Member)
+        .filter(Member.user_id == current_user.id, Member.organization_id == current_user.organization_id)
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=404, detail="Member profile not found.")
+
+    query = db.query(AttendanceLog).filter(
+        AttendanceLog.organization_id == current_user.organization_id,
+        AttendanceLog.member_id == member.id,
+    )
+    if from_date:
+        query = query.filter(AttendanceLog.attendance_date >= from_date)
+    if to_date:
+        query = query.filter(AttendanceLog.attendance_date <= to_date)
+    logs = query.order_by(AttendanceLog.check_in_at.desc()).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(
+        ["Date", "Member Code", "Name", "Status", "Check In (UTC)", "Check Out (UTC)", "Duration (min)", "Late (min)", "Early Leave (min)", "Credit", "Mode", "Confidence"]
+    )
+    for log in logs:
+        writer.writerow(
+            [
+                log.attendance_date,
+                member.member_code,
+                member.full_name,
+                log.status,
+                log.check_in_at.isoformat() if log.check_in_at else "",
+                log.check_out_at.isoformat() if log.check_out_at else "",
+                log.duration_minutes if log.duration_minutes is not None else "",
+                log.late_minutes or 0,
+                log.early_leave_minutes or 0,
+                log.attendance_credit if log.attendance_credit is not None else 1.0,
+                log.capture_mode,
+                f"{log.confidence_score:.3f}",
+            ]
+        )
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=my_attendance_{member.member_code}.csv"},
+    )
+
+
+@router.get("/member/{member_id}")
+def get_member_attendance_report(
+    member_id: str,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    status_filter: str | None = None,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    member = (
+        db.query(Member)
+        .filter(Member.id == member_id, Member.organization_id == current_user.organization_id)
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found in your organization.")
+
+    query = db.query(AttendanceLog).filter(
+        AttendanceLog.organization_id == current_user.organization_id,
+        AttendanceLog.member_id == member.id,
+    )
+    if from_date:
+        query = query.filter(AttendanceLog.attendance_date >= from_date)
+    if to_date:
+        query = query.filter(AttendanceLog.attendance_date <= to_date)
+    if status_filter:
+        query = query.filter(AttendanceLog.status == status_filter)
+
+    logs = query.order_by(AttendanceLog.check_in_at.desc()).limit(365).all()
+    return {
+        "member": {
+            "id": member.id,
+            "member_code": member.member_code,
+            "full_name": member.full_name,
+            "username": member.user.username if member.user else None,
+            "email": member.email,
+            "phone": member.phone,
+            "group_name": member.group.name if member.group else None,
+            "schedule_start": member.group.schedule_start if member.group else None,
+            "schedule_end": member.group.schedule_end if member.group else None,
+            "valid_until": member.valid_until,
+            "custom_data": member.custom_data or {},
+            "is_face_enrolled": member.is_face_enrolled,
+            "enrolled_angles": member.enrolled_angles or [],
+            "status": member.status,
+            "created_at": member.created_at,
+        },
+        "logs": [_serialize_log(l, member) for l in logs],
+        "summary": _build_attendance_report_summary(logs),
+    }
 
 
 @router.get("/logs")

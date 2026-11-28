@@ -114,9 +114,19 @@ class AuthUserSummary(BaseModel):
     role: str
     must_change_password: bool
     member_id: Optional[str] = None
+    member_code: Optional[str] = None
     full_name: Optional[str] = None
+    phone: Optional[str] = None
+    group_id: Optional[str] = None
+    group_name: Optional[str] = None
+    schedule_start: Optional[str] = None
+    schedule_end: Optional[str] = None
+    valid_until: Optional[str] = None
+    custom_data: Dict[str, Any] = Field(default_factory=dict)
+    status: Optional[str] = None
     is_face_enrolled: bool = False
     enrolled_angles: List[str] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
 
 
 class AuthResponse(BaseModel):

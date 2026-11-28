@@ -30,7 +30,7 @@ const cyberTheme = createTheme({
     },
   },
   shape: {
-    borderRadius: 14,
+    borderRadius: 6,
   },
   typography: {
     fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
@@ -43,6 +43,7 @@ const cyberTheme = createTheme({
     MuiPaper: {
       styleOverrides: {
         root: {
+          borderRadius: '6px',
           backgroundImage: 'none',
           backgroundColor: 'rgba(6, 19, 49, 0.68)',
           backdropFilter: 'blur(20px)',
@@ -54,6 +55,7 @@ const cyberTheme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
+          borderRadius: '6px',
           backgroundImage: 'none',
           backgroundColor: 'rgba(6, 19, 49, 0.65)',
           backdropFilter: 'blur(20px)',
@@ -63,6 +65,9 @@ const cyberTheme = createTheme({
     },
     MuiButton: {
       styleOverrides: {
+        root: {
+          borderRadius: '6px',
+        },
         containedPrimary: {
           background: 'linear-gradient(135deg, #00e5ff 0%, #2563eb 100%)',
           color: '#ffffff',
@@ -70,6 +75,37 @@ const cyberTheme = createTheme({
           '&:hover': {
             background: 'linear-gradient(135deg, #22d3ee 0%, #3b82f6 100%)',
           },
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          borderRadius: '6px',
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: '6px',
+        },
+      },
+    },
+    MuiAlert: {
+      styleOverrides: {
+        root: {
+          borderRadius: '6px',
+        },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          borderRadius: '6px',
+          backgroundColor: 'rgba(5, 16, 42, 0.92)',
+          backdropFilter: 'blur(24px)',
+          border: '1px solid rgba(34, 211, 238, 0.3)',
         },
       },
     },

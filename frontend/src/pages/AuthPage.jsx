@@ -73,7 +73,7 @@ export default function AuthPage() {
   if (user?.must_change_password) {
     return (
       <Box className="cyber-bg flex min-h-screen items-center justify-center p-4">
-        <Paper sx={{ p: 4, width: '100%', maxWidth: 440, borderRadius: 4 }}>
+        <Paper sx={{ p: 4, width: '100%', maxWidth: 440, borderRadius: '6px' }}>
           <Stack spacing={2.5}>
             <Stack direction="row" spacing={1.5} alignItems="center">
               <Key color="primary" fontSize="large" />
@@ -177,7 +177,7 @@ export default function AuthPage() {
         </Grid>
 
         <Grid item xs={12} md={7}>
-          <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: 4 }}>
+          <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: '6px' }}>
             <Typography variant="h5" gutterBottom>
               Member Sign In
             </Typography>

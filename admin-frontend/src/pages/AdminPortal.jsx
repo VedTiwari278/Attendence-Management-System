@@ -28,7 +28,9 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import AccountCircle from '@mui/icons-material/AccountCircle';
 import Add from '@mui/icons-material/Add';
+import Assessment from '@mui/icons-material/Assessment';
 import CameraAlt from '@mui/icons-material/CameraAlt';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import ContentCopy from '@mui/icons-material/ContentCopy';
@@ -72,6 +74,7 @@ export default function AdminPortal() {
   const [credentialsModal, setCredentialsModal] = useState(null);
   const [enrollTarget, setEnrollTarget] = useState(null);
   const [showAddMember, setShowAddMember] = useState(false);
+  const [profileModal, setProfileModal] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [kioskResult, setKioskResult] = useState(null);
   const [hudRefresh, setHudRefresh] = useState(0);
@@ -286,6 +289,35 @@ export default function AdminPortal() {
     return matchesGroup && matchesQuery;
   });
 
+  const openMemberProfile = async (member, from = '', to = '') => {
+    setProfileModal({
+      member,
+      logs: [],
+      summary: null,
+      fromDate: from,
+      toDate: to,
+      loading: true,
+    });
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set('from_date', from);
+      if (to) params.set('to_date', to);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await apiRequest(`/api/attendance/member/${member.id}${qs}`);
+      setProfileModal({
+        member: res.member,
+        logs: res.logs || [],
+        summary: res.summary || null,
+        fromDate: from,
+        toDate: to,
+        loading: false,
+      });
+    } catch (err) {
+      notify(err.message, 'error');
+      setProfileModal(null);
+    }
+  };
+
   const navItems = [
     { key: 'dashboard', label: 'Dashboard', icon: Dashboard },
     { key: 'groups', label: terms.group_plural, icon: Layers },
@@ -293,6 +325,7 @@ export default function AdminPortal() {
     { key: 'kiosk', label: 'Biometric Kiosk', icon: Monitor },
     { key: 'logs', label: 'Attendance Logs', icon: FactCheck },
     { key: 'settings', label: 'Org Settings', icon: Settings },
+    { key: 'profile', label: 'My Profile', icon: AccountCircle },
   ];
 
   return (
@@ -590,6 +623,14 @@ export default function AdminPortal() {
                       </TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={1} justifyContent="flex-end">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<Assessment />}
+                            onClick={() => openMemberProfile(m)}
+                          >
+                            Profile &amp; Report
+                          </Button>
                           <Button
                             size="small"
                             variant="outlined"
@@ -928,6 +969,95 @@ export default function AdminPortal() {
             </Stack>
           </Box>
         )}
+
+        {section === 'profile' && (
+          <Stack spacing={3} maxWidth="md">
+            <Typography variant="h4">My Admin Profile</Typography>
+            <Paper sx={{ p: 3 }}>
+              <Typography variant="h6" gutterBottom>
+                Account Details
+              </Typography>
+              <Divider sx={{ mb: 2 }} />
+              <Grid container spacing={2.5}>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Full Name
+                  </Typography>
+                  <Typography variant="body1" fontWeight={600}>
+                    {user?.full_name}
+                  </Typography>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Username &amp; Role
+                  </Typography>
+                  <Typography variant="body1" className="font-mono text-cyan-300">
+                    @{user?.username} ({user?.role})
+                  </Typography>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Email
+                  </Typography>
+                  <Typography variant="body2">{user?.email || 'Not set'}</Typography>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Account Status &amp; Created
+                  </Typography>
+                  <Typography variant="body2" sx={{ textTransform: 'capitalize' }}>
+                    {user?.status || 'active'} &bull;{' '}
+                    {user?.created_at ? formatDisplayDate(String(user.created_at).slice(0, 10)) : '—'}
+                  </Typography>
+                </Grid>
+              </Grid>
+            </Paper>
+
+            <Paper sx={{ p: 3 }}>
+              <Typography variant="h6" gutterBottom>
+                Organization Summary
+              </Typography>
+              <Divider sx={{ mb: 2 }} />
+              <Grid container spacing={2.5}>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    {terms.org_label} Name &amp; Code
+                  </Typography>
+                  <Typography variant="body1" fontWeight={600}>
+                    {organization?.name} (<span className="font-mono text-cyan-300">{organization?.slug}</span>)
+                  </Typography>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Industry Template &amp; Attendance Mode
+                  </Typography>
+                  <Typography variant="body2" sx={{ textTransform: 'capitalize' }}>
+                    {organization?.org_type} &bull; {organization?.attendance_policy?.mode || 'check_in_out'}
+                  </Typography>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Default Cutoff &amp; Grace
+                  </Typography>
+                  <Typography variant="body2">
+                    {formatTime12h(organization?.attendance_policy?.late_after_time || '09:30')} &bull; Late Grace{' '}
+                    {organization?.attendance_policy?.late_grace_minutes ?? 15}m &bull; Early Grace{' '}
+                    {organization?.attendance_policy?.early_leave_grace_minutes ?? 15}m
+                  </Typography>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Day Completion Rules
+                  </Typography>
+                  <Typography variant="body2">
+                    Full Day &ge; {organization?.attendance_policy?.min_full_day_pct ?? 75}% &bull; Half Day &ge;{' '}
+                    {organization?.attendance_policy?.min_half_day_pct ?? 50}%
+                  </Typography>
+                </Grid>
+              </Grid>
+            </Paper>
+          </Stack>
+        )}
       </Box>
 
       {/* Add Member Dialog */}
@@ -1109,6 +1239,221 @@ export default function AdminPortal() {
           >
             Scan Face Now
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Member Profile & Detailed Attendance Report Dialog */}
+      <Dialog open={Boolean(profileModal)} onClose={() => setProfileModal(null)} maxWidth="lg" fullWidth>
+        <DialogTitle>
+          {profileModal?.member?.full_name} — Profile &amp; Detailed Attendance Report
+        </DialogTitle>
+        <DialogContent dividers>
+          {profileModal && (
+            <Stack spacing={2.5}>
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <Grid container spacing={2}>
+                  <Grid item xs={6} sm={3}>
+                    <Typography variant="caption" color="text.secondary">
+                      {terms.id_label} / Username
+                    </Typography>
+                    <Typography variant="body2" className="font-mono text-cyan-300">
+                      {profileModal.member.member_code} (@{profileModal.member.username})
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Typography variant="caption" color="text.secondary">
+                      {terms.group_label}
+                    </Typography>
+                    <Typography variant="body2">
+                      {profileModal.member.group_name
+                        ? `${profileModal.member.group_name} (${formatTime12h(
+                            profileModal.member.schedule_start
+                          )} – ${formatTime12h(profileModal.member.schedule_end)})`
+                        : 'Unassigned'}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Typography variant="caption" color="text.secondary">
+                      Contact
+                    </Typography>
+                    <Typography variant="body2">
+                      {profileModal.member.phone || '—'} {profileModal.member.email ? `• ${profileModal.member.email}` : ''}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Typography variant="caption" color="text.secondary">
+                      Face Angles
+                    </Typography>
+                    <Typography variant="body2">
+                      {(profileModal.member.enrolled_angles || []).join(', ') || 'Pending'}
+                    </Typography>
+                  </Grid>
+                  {Object.entries(profileModal.member.custom_data || {})
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <Grid item xs={6} sm={3} key={k}>
+                        <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
+                          {k.replace(/_/g, ' ')}
+                        </Typography>
+                        <Typography variant="body2">{String(v)}</Typography>
+                      </Grid>
+                    ))}
+                </Grid>
+              </Paper>
+
+              {profileModal.summary && (
+                <Grid container spacing={2}>
+                  <Grid item xs={6} sm={3}>
+                    <Card>
+                      <CardContent>
+                        <Typography variant="caption" color="primary" fontWeight={700}>
+                          ATTENDANCE RATE
+                        </Typography>
+                        <Typography variant="h5">{profileModal.summary.attendance_rate_pct}%</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          On-Time: {profileModal.summary.on_time_pct}%
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Card>
+                      <CardContent>
+                        <Typography variant="caption" color="primary" fontWeight={700}>
+                          TOTAL AVAILABLE
+                        </Typography>
+                        <Typography variant="h5">{profileModal.summary.total_duration_formatted}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {profileModal.summary.unique_days} days / {profileModal.summary.total_records} sessions
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Card>
+                      <CardContent>
+                        <Typography variant="caption" color="primary" fontWeight={700}>
+                          PRESENT / LATE
+                        </Typography>
+                        <Typography variant="h5">
+                          {profileModal.summary.present_count} / {profileModal.summary.late_count}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Late: {profileModal.summary.total_late_minutes}m
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Card>
+                      <CardContent>
+                        <Typography variant="caption" color="primary" fontWeight={700}>
+                          HALF / EARLY / SHORT
+                        </Typography>
+                        <Typography variant="h5">
+                          {profileModal.summary.half_day_count} / {profileModal.summary.early_exit_count} /{' '}
+                          {profileModal.summary.short_attendance_count}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Early: {profileModal.summary.total_early_leave_minutes}m
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                </Grid>
+              )}
+
+              <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
+                <TextField
+                  type="date"
+                  size="small"
+                  label="From"
+                  InputLabelProps={{ shrink: true }}
+                  value={profileModal.fromDate}
+                  onChange={(e) => openMemberProfile(profileModal.member, e.target.value, profileModal.toDate)}
+                />
+                <TextField
+                  type="date"
+                  size="small"
+                  label="To"
+                  InputLabelProps={{ shrink: true }}
+                  value={profileModal.toDate}
+                  onChange={(e) => openMemberProfile(profileModal.member, profileModal.fromDate, e.target.value)}
+                />
+                <Button size="small" variant="outlined" onClick={() => openMemberProfile(profileModal.member, '', '')}>
+                  Clear Filter
+                </Button>
+              </Stack>
+
+              <TableContainer component={Paper} variant="outlined">
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Date</TableCell>
+                      <TableCell>Check In</TableCell>
+                      <TableCell>Check Out</TableCell>
+                      <TableCell>Available</TableCell>
+                      <TableCell>Timing Flags</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell>Confidence</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {profileModal.logs.map((l) => {
+                      const chipColor =
+                        l.status === 'present'
+                          ? 'success'
+                          : l.status === 'short_attendance'
+                          ? 'error'
+                          : 'warning';
+                      return (
+                        <TableRow key={l.id} hover>
+                          <TableCell>{formatDisplayDate(l.attendance_date)}</TableCell>
+                          <TableCell>{formatTimestamp12h(l.check_in_at)}</TableCell>
+                          <TableCell>{formatTimestamp12h(l.check_out_at)}</TableCell>
+                          <TableCell>
+                            {l.duration_formatted
+                              ? `${l.duration_formatted} (${Math.round((l.attendance_credit ?? 1) * 100)}%)`
+                              : 'Active'}
+                          </TableCell>
+                          <TableCell sx={{ fontSize: 12 }}>
+                            {l.late_minutes > 0 && <span className="text-amber-300">Late {l.late_minutes}m </span>}
+                            {l.early_leave_minutes > 0 && (
+                              <span className="text-rose-300">Early {l.early_leave_minutes}m</span>
+                            )}
+                            {!l.late_minutes && !l.early_leave_minutes && (
+                              <span className="text-emerald-300">On Time</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Chip
+                              size="small"
+                              label={l.status.replace(/_/g, ' ')}
+                              color={chipColor}
+                              variant="outlined"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            {(l.confidence_score * 100).toFixed(1)}% ({l.capture_mode})
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {!profileModal.loading && profileModal.logs.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={7} align="center" sx={{ py: 3, color: '#94a3b8' }}>
+                          No attendance logs found for this member.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setProfileModal(null)}>Close</Button>
         </DialogActions>
       </Dialog>
 

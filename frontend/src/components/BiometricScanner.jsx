@@ -515,7 +515,7 @@ export default function BiometricScanner({
       elevation={0}
       sx={{
         p: { xs: 2, md: 3 },
-        borderRadius: 4,
+        borderRadius: '6px',
         border: "1px solid rgba(34, 211, 238, 0.35)",
         background:
           "linear-gradient(135deg, rgba(4, 16, 46, 0.85) 0%, rgba(11, 15, 54, 0.82) 100%)",
@@ -570,7 +570,7 @@ export default function BiometricScanner({
       </Stack>
 
       {cameraError ? (
-        <Alert severity="error" sx={{ borderRadius: 2 }}>
+        <Alert severity="error" sx={{ borderRadius: '6px' }}>
           {cameraError}
         </Alert>
       ) : (
@@ -608,11 +608,11 @@ export default function BiometricScanner({
                         : "border-cyan-400 shadow-[0_0_20px_rgba(0,229,255,0.4)]"
                   }`}
                 />
-                <div className="hud-spin absolute right-[12%] top-[22%] h-14 w-14 rounded-full border-2 border-dashed border-cyan-300/80 shadow-[0_0_14px_rgba(0,229,255,0.5)]" />
+                <div className="hud-spin absolute right-[12%] top-[22%] h-14 w-14 rounded-md border-2 border-dashed border-cyan-300/80 shadow-[0_0_14px_rgba(0,229,255,0.5)]" />
               </div>
             ) : (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="hud-spin h-44 w-44 rounded-full border-2 border-dashed border-cyan-400/50" />
+                <div className="hud-spin h-44 w-44 rounded-md border-2 border-dashed border-cyan-400/50" />
               </div>
             )}
 
@@ -641,7 +641,7 @@ export default function BiometricScanner({
                             : ""}
                         </div>
                       </div>
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                         {(identifyState.data.confidence * 100).toFixed(0)}%
                       </span>
                     </div>
@@ -710,7 +710,7 @@ export default function BiometricScanner({
 
             <div className="relative my-3 flex items-center justify-center rounded-md border border-cyan-500/20 bg-slate-950/55 py-4">
               <HolographicFaceMeshSVG />
-              <div className="laser-beam pointer-events-none absolute inset-x-3 h-1 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_22px_5px_rgba(0,229,255,0.85)]" />
+              <div className="laser-beam pointer-events-none absolute inset-x-3 h-1 rounded-md bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_22px_5px_rgba(0,229,255,0.85)]" />
             </div>
 
             <div className="space-y-1.5">
@@ -719,7 +719,7 @@ export default function BiometricScanner({
                 value={Math.min(100, scanPercent)}
                 sx={{
                   height: 10,
-                  borderRadius: 99,
+                  borderRadius: '6px',
                   bgcolor: "rgba(15, 23, 42, 0.9)",
                   border: "1px solid rgba(34, 211, 238, 0.4)",
                   "& .MuiLinearProgress-bar": {

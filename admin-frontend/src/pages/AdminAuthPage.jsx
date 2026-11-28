@@ -167,7 +167,7 @@ export default function AdminAuthPage() {
         </Grid>
 
         <Grid item xs={12} md={7}>
-          <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: 4 }}>
+          <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: '6px' }}>
             <Tabs
               value={tab}
               onChange={(_, v) => {
@@ -182,7 +182,7 @@ export default function AdminAuthPage() {
             </Tabs>
 
             {error && (
-              <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }}>
+              <Alert severity="error" sx={{ mb: 2.5, borderRadius: '6px' }}>
                 {error}
               </Alert>
             )}

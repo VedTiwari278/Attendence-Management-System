@@ -20,7 +20,7 @@ os.environ["REQUIRE_LIVENESS"] = "true"
 from app.core.security import decode_access_token, get_current_user  # noqa: E402
 from app.db.models import User  # noqa: E402
 from app.db.session import SessionLocal, engine as db_engine, init_db  # noqa: E402
-from app.routers.attendance import export_attendance_csv, mark_attendance  # noqa: E402
+from app.routers.attendance import export_attendance_csv, get_member_attendance_report, mark_attendance, my_attendance  # noqa: E402
 from app.routers.auth import change_password, login, register_organization  # noqa: E402
 from app.routers.faces import enroll_face_angles, identify_face  # noqa: E402
 from app.routers.groups import create_group  # noqa: E402
@@ -302,7 +302,21 @@ def test_end_to_end_multi_tenant_and_arcface_pipeline(db, monkeypatch):
     assert att_out["log"]["status"] == "short_attendance"  # < 50% of 120m scheduled class
     assert att_out["log"]["attendance_credit"] == 0.0
 
-    # 9. Dashboard stats (total_members must be 1, excluding org_admin)
+    # 9. Member detailed profile & attendance report + Admin report endpoint + isolation check
+    my_rep = my_attendance(current_user=student_user, db=db)
+    assert my_rep["summary"]["total_records"] == 1
+    assert my_rep["summary"]["short_attendance_count"] == 1
+
+    admin_rep = get_member_attendance_report(member_id=student_a["id"], current_user=admin_a, db=db)
+    assert admin_rep["member"]["member_code"] == student_a["member_code"]
+    assert admin_rep["summary"]["early_exit_count"] == 0
+    assert admin_rep["summary"]["total_early_leave_minutes"] == 90
+
+    with pytest.raises(HTTPException) as exc_rep_cross:
+        get_member_attendance_report(member_id=student_a["id"], current_user=admin_b, db=db)
+    assert exc_rep_cross.value.status_code == 404
+
+    # 10. Dashboard stats (total_members must be 1, excluding org_admin)
     dash = get_dashboard_stats(date="2026-11-28", current_user=admin_a, db=db)
     assert dash["total_members"] == 1
     assert dash["present_today"] == 1
