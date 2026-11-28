@@ -8,7 +8,7 @@ db_url = settings.normalized_database_url
 
 if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
-elif "supabase.co" in db_url and "sslmode=" not in db_url:
+elif "supabase." in db_url and "sslmode=" not in db_url:
     connect_args = {"sslmode": "require"}
 else:
     connect_args = {}
