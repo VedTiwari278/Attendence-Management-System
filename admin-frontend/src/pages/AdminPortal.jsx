@@ -1115,6 +1115,16 @@ export default function AdminPortal() {
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField
+                  label="Email (Optional)"
+                  type="email"
+                  fullWidth
+                  size="small"
+                  value={memberForm.email}
+                  onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
                   label="Login Username (Optional)"
                   fullWidth
                   size="small"

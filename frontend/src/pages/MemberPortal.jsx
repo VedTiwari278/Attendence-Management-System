@@ -6,6 +6,10 @@ import {
   Card,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   Grid,
   MenuItem,
@@ -26,7 +30,10 @@ import AccountCircle from '@mui/icons-material/AccountCircle';
 import CameraAlt from '@mui/icons-material/CameraAlt';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import Download from '@mui/icons-material/Download';
+import Edit from '@mui/icons-material/Edit';
 import FaceRetouchingNatural from '@mui/icons-material/FaceRetouchingNatural';
+import Key from '@mui/icons-material/Key';
+import Lock from '@mui/icons-material/Lock';
 import Logout from '@mui/icons-material/Logout';
 import Shield from '@mui/icons-material/Shield';
 import { API_BASE, apiRequest, getToken } from '../api/client';
@@ -51,6 +58,85 @@ export default function MemberPortal() {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [hudRefresh, setHudRefresh] = useState(0);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    full_name: '',
+    phone: '',
+    email: '',
+    guardian_name: '',
+    guardian_phone: '',
+    parent_email: '',
+    emergency_contact: '',
+    address: '',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: '',
+  });
+  const [savingPwd, setSavingPwd] = useState(false);
+
+  const openEditProfile = () => {
+    const cd = user?.custom_data || {};
+    setProfileForm({
+      full_name: user?.full_name || '',
+      phone: user?.phone || '',
+      email: user?.email || '',
+      guardian_name: cd.guardian_name || '',
+      guardian_phone: cd.guardian_phone || '',
+      parent_email: cd.parent_email || '',
+      emergency_contact: cd.emergency_contact || '',
+      address: cd.address || '',
+    });
+    setEditProfileOpen(true);
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setFeedback(null);
+    try {
+      await apiRequest('/api/auth/me/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(profileForm),
+      });
+      await refreshMe();
+      setEditProfileOpen(false);
+      setFeedback({ ok: true, message: 'Personal details updated successfully.' });
+    } catch (err) {
+      setFeedback({ ok: false, message: err.message });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleUpdatePassword = async (e) => {
+    e.preventDefault();
+    if (pwdForm.new_password !== pwdForm.confirm_password) {
+      setFeedback({ ok: false, message: 'New passwords do not match.' });
+      return;
+    }
+    setSavingPwd(true);
+    setFeedback(null);
+    try {
+      await apiRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          current_password: pwdForm.current_password,
+          new_password: pwdForm.new_password,
+        }),
+      });
+      setChangePwdOpen(false);
+      setPwdForm({ current_password: '', new_password: '', confirm_password: '' });
+      setFeedback({ ok: true, message: 'Password updated successfully.' });
+    } catch (err) {
+      setFeedback({ ok: false, message: err.message });
+    } finally {
+      setSavingPwd(false);
+    }
+  };
 
   const loadMyReport = useCallback(async () => {
     try {
@@ -153,7 +239,9 @@ export default function MemberPortal() {
   };
 
   const policy = organization?.attendance_policy || {};
+  const PERSONAL_CUSTOM_KEYS = ['guardian_name', 'guardian_phone', 'parent_email', 'emergency_contact', 'address'];
   const customEntries = Object.entries(user?.custom_data || {}).filter(([, v]) => v);
+  const adminLockedCustomEntries = customEntries.filter(([k]) => !PERSONAL_CUSTOM_KEYS.includes(k));
 
   return (
     <Box className="cyber-bg min-h-screen w-full px-2 py-3 sm:px-4 sm:py-5">
@@ -284,10 +372,25 @@ export default function MemberPortal() {
           {tab === 2 && (
             <Stack spacing={3}>
               {/* Personal & Organization Profile Details */}
-              <Paper sx={{ p: 3, borderRadius: '6px' }}>
-                <Typography variant="h6" gutterBottom>
-                  {terms.member_label} Profile Details
-                </Typography>
+              <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: '6px' }}>
+                <Stack direction="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={1.5} sx={{ mb: 1.5 }}>
+                  <Box>
+                    <Typography variant="h6">
+                      {terms.member_label} Profile Details
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Personal &amp; parent details can be updated anytime; admin-assigned fields are locked.
+                    </Typography>
+                  </Box>
+                  <Stack direction="row" flexWrap="wrap" gap={1}>
+                    <Button size="small" variant="contained" startIcon={<Edit />} onClick={openEditProfile}>
+                      Edit Personal Details
+                    </Button>
+                    <Button size="small" variant="outlined" startIcon={<Key />} onClick={() => setChangePwdOpen(true)}>
+                      Change Password
+                    </Button>
+                  </Stack>
+                </Stack>
                 <Divider sx={{ mb: 2 }} />
                 <Grid container spacing={2}>
                   <Grid item xs={12} sm={6} md={4}>
@@ -299,24 +402,24 @@ export default function MemberPortal() {
                     </Typography>
                   </Grid>
                   <Grid item xs={12} sm={6} md={4}>
-                    <Typography variant="caption" color="text.secondary">
-                      {terms.id_label} / Username
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Lock sx={{ fontSize: 12 }} /> {terms.id_label} / Username (Admin Assigned)
                     </Typography>
-                    <Typography variant="body1" className="font-mono text-cyan-300">
+                    <Typography variant="body1" className="font-mono text-cyan-300" sx={{ overflowWrap: 'anywhere' }}>
                       {user?.member_code || '—'} (@{user?.username})
                     </Typography>
                   </Grid>
                   <Grid item xs={12} sm={6} md={4}>
-                    <Typography variant="caption" color="text.secondary">
-                      {terms.org_label}
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Lock sx={{ fontSize: 12 }} /> {terms.org_label}
                     </Typography>
-                    <Typography variant="body1">
+                    <Typography variant="body1" sx={{ overflowWrap: 'anywhere' }}>
                       {organization?.name} (<span className="font-mono">{organization?.slug}</span>)
                     </Typography>
                   </Grid>
                   <Grid item xs={12} sm={6} md={4}>
-                    <Typography variant="caption" color="text.secondary">
-                      {terms.group_label} &amp; Timing
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Lock sx={{ fontSize: 12 }} /> {terms.group_label} &amp; Timing
                     </Typography>
                     <Typography variant="body2">
                       {user?.group_name
@@ -328,15 +431,15 @@ export default function MemberPortal() {
                   </Grid>
                   <Grid item xs={12} sm={6} md={4}>
                     <Typography variant="caption" color="text.secondary">
-                      Contact (Phone / Email)
+                      Contact Phone &amp; Email
                     </Typography>
-                    <Typography variant="body2">
-                      {user?.phone || '—'} {user?.email ? `• ${user.email}` : ''}
+                    <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                      {user?.phone || 'Phone not set'} &bull; {user?.email || 'Email not set'}
                     </Typography>
                   </Grid>
                   <Grid item xs={12} sm={6} md={4}>
-                    <Typography variant="caption" color="text.secondary">
-                      Account Status &amp; Joined
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Lock sx={{ fontSize: 12 }} /> Account Status &amp; Joined
                     </Typography>
                     <Typography variant="body2" sx={{ textTransform: 'capitalize' }}>
                       {user?.status || 'active'} &bull;{' '}
@@ -344,10 +447,40 @@ export default function MemberPortal() {
                       {user?.valid_until ? ` • Valid until ${formatDisplayDate(user.valid_until)}` : ''}
                     </Typography>
                   </Grid>
-                  {customEntries.map(([k, v]) => (
+                  <Grid item xs={12} sm={6} md={4}>
+                    <Typography variant="caption" color="text.secondary">
+                      Parent / Guardian Name
+                    </Typography>
+                    <Typography variant="body2">
+                      {user?.custom_data?.guardian_name || 'Not added yet'}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={4}>
+                    <Typography variant="caption" color="text.secondary">
+                      Parent Phone &amp; Email
+                    </Typography>
+                    <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                      {user?.custom_data?.guardian_phone || 'Not set'}
+                      {user?.custom_data?.parent_email ? ` • ${user.custom_data.parent_email}` : ''}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={4}>
+                    <Typography variant="caption" color="text.secondary">
+                      Emergency Contact / Address
+                    </Typography>
+                    <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                      {user?.custom_data?.emergency_contact || 'Not set'}
+                      {user?.custom_data?.address ? ` • ${user.custom_data.address}` : ''}
+                    </Typography>
+                  </Grid>
+                  {adminLockedCustomEntries.map(([k, v]) => (
                     <Grid item xs={12} sm={6} md={4} key={k}>
-                      <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
-                        {k.replace(/_/g, ' ')}
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ textTransform: 'capitalize', display: 'flex', alignItems: 'center', gap: 0.5 }}
+                      >
+                        <Lock sx={{ fontSize: 12 }} /> {k.replace(/_/g, ' ')}
                       </Typography>
                       <Typography variant="body2">{String(v)}</Typography>
                     </Grid>
@@ -558,6 +691,189 @@ export default function MemberPortal() {
           )}
         </Stack>
       </Box>
+
+      {/* Edit Personal & Parent Details Dialog */}
+      <Dialog open={editProfileOpen} onClose={() => setEditProfileOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Update Personal &amp; Parent Details</DialogTitle>
+        <Box component="form" onSubmit={handleSaveProfile}>
+          <DialogContent dividers>
+            <Stack spacing={2.5}>
+              <Alert severity="info" sx={{ borderRadius: '6px' }}>
+                You can update your name, contact info, and parent/emergency details. Organization fields ({terms.id_label}, Username, {terms.group_label}, Status) are managed by your admin and locked.
+              </Alert>
+
+              <Grid container spacing={2}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Full Name"
+                    required
+                    fullWidth
+                    size="small"
+                    value={profileForm.full_name}
+                    onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Contact Phone"
+                    fullWidth
+                    size="small"
+                    placeholder="e.g. 9876543210"
+                    value={profileForm.phone}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Contact Email"
+                    type="email"
+                    fullWidth
+                    size="small"
+                    placeholder="name@example.com"
+                    value={profileForm.email}
+                    onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Parent / Guardian Name"
+                    fullWidth
+                    size="small"
+                    value={profileForm.guardian_name}
+                    onChange={(e) => setProfileForm({ ...profileForm, guardian_name: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Parent / Guardian Phone"
+                    fullWidth
+                    size="small"
+                    value={profileForm.guardian_phone}
+                    onChange={(e) => setProfileForm({ ...profileForm, guardian_phone: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Parent / Guardian Email"
+                    type="email"
+                    fullWidth
+                    size="small"
+                    value={profileForm.parent_email}
+                    onChange={(e) => setProfileForm({ ...profileForm, parent_email: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    label="Emergency Contact"
+                    fullWidth
+                    size="small"
+                    value={profileForm.emergency_contact}
+                    onChange={(e) => setProfileForm({ ...profileForm, emergency_contact: e.target.value })}
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Residential Address"
+                    fullWidth
+                    size="small"
+                    multiline
+                    minRows={2}
+                    value={profileForm.address}
+                    onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                  />
+                </Grid>
+              </Grid>
+
+              <Divider />
+
+              <Box>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1.5, fontWeight: 700 }}
+                >
+                  <Lock sx={{ fontSize: 13 }} /> LOCKED ORGANIZATION ADMIN FIELDS (READ-ONLY)
+                </Typography>
+                <Grid container spacing={1.5}>
+                  <Grid item xs={12} sm={6}>
+                    <TextField label={terms.id_label} value={user?.member_code || '—'} fullWidth size="small" disabled />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField label="Username" value={`@${user?.username || ''}`} fullWidth size="small" disabled />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField label={terms.group_label} value={user?.group_name || 'Unassigned'} fullWidth size="small" disabled />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField label="Status" value={user?.status || 'active'} fullWidth size="small" disabled />
+                  </Grid>
+                  {adminLockedCustomEntries.map(([k, v]) => (
+                    <Grid item xs={12} sm={6} key={k}>
+                      <TextField
+                        label={k.replace(/_/g, ' ')}
+                        value={String(v)}
+                        fullWidth
+                        size="small"
+                        disabled
+                      />
+                    </Grid>
+                  ))}
+                </Grid>
+              </Box>
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setEditProfileOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={savingProfile}>
+              {savingProfile ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      {/* Change Password Dialog */}
+      <Dialog open={changePwdOpen} onClose={() => setChangePwdOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Update Account Password</DialogTitle>
+        <Box component="form" onSubmit={handleUpdatePassword}>
+          <DialogContent dividers>
+            <Stack spacing={2}>
+              <TextField
+                label="Current Password"
+                type="password"
+                required
+                fullWidth
+                size="small"
+                value={pwdForm.current_password}
+                onChange={(e) => setPwdForm({ ...pwdForm, current_password: e.target.value })}
+              />
+              <TextField
+                label="New Password (min 6 chars)"
+                type="password"
+                required
+                fullWidth
+                size="small"
+                value={pwdForm.new_password}
+                onChange={(e) => setPwdForm({ ...pwdForm, new_password: e.target.value })}
+              />
+              <TextField
+                label="Confirm New Password"
+                type="password"
+                required
+                fullWidth
+                size="small"
+                value={pwdForm.confirm_password}
+                onChange={(e) => setPwdForm({ ...pwdForm, confirm_password: e.target.value })}
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setChangePwdOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={savingPwd}>
+              {savingPwd ? 'Updating...' : 'Update Password'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
     </Box>
   );
 }

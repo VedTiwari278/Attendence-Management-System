@@ -179,9 +179,15 @@ def update_member(
             member.group_id = group.id
 
     if payload.full_name is not None:
-        member.full_name = payload.full_name.strip()
+        cleaned_name = payload.full_name.strip()
+        member.full_name = cleaned_name
+        if member.user:
+            member.user.full_name = cleaned_name
     if payload.email is not None:
-        member.email = payload.email.strip().lower() if payload.email else None
+        cleaned_email = payload.email.strip().lower() if payload.email else None
+        member.email = cleaned_email
+        if member.user:
+            member.user.email = cleaned_email
     if payload.phone is not None:
         member.phone = payload.phone.strip() if payload.phone else None
     if payload.valid_until is not None:

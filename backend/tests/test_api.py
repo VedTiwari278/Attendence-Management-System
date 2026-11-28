@@ -219,4 +219,46 @@ def test_multi_tenant_isolation_and_full_flow(monkeypatch):
             assert csv_res.status_code == 200
             assert "Aarav Verma" in csv_res.text
 
+            # 7. Self profile update: member updates name/contact/email/parents, CANNOT modify admin fields
+            prof_ok = await client.patch(
+                "/api/auth/me/profile",
+                json={
+                    "full_name": "Aarav K. Verma",
+                    "phone": "9998887776",
+                    "email": "aarav.verma@example.com",
+                    "guardian_name": "Rakesh K. Verma",
+                    "guardian_phone": "9998887770",
+                    "parent_email": "rakesh.verma@example.com",
+                    "emergency_contact": "9811122233",
+                    "address": "Sector 14, Gurgaon",
+                },
+                headers=student_headers,
+            )
+            assert prof_ok.status_code == 200, prof_ok.text
+            upd_user = prof_ok.json()["user"]
+            assert upd_user["full_name"] == "Aarav K. Verma"
+            assert upd_user["email"] == "aarav.verma@example.com"
+            assert upd_user["phone"] == "9998887776"
+            assert upd_user["custom_data"]["roll_number"] == "10A-01"
+            assert upd_user["custom_data"]["guardian_name"] == "Rakesh K. Verma"
+            assert upd_user["custom_data"]["parent_email"] == "rakesh.verma@example.com"
+            assert upd_user["custom_data"]["address"] == "Sector 14, Gurgaon"
+
+            # Attempt to tamper with admin-assigned fields (member_code, group_id, role, status, roll_number)
+            for forbidden_payload in [
+                {"member_code": "HACKED-01"},
+                {"username": "hacker"},
+                {"role": "org_admin"},
+                {"group_id": ""},
+                {"status": "inactive"},
+                {"roll_number": "99Z-99"},
+                {"custom_data": {"roll_number": "99Z-99"}},
+            ]:
+                bad_res = await client.patch(
+                    "/api/auth/me/profile",
+                    json=forbidden_payload,
+                    headers=student_headers,
+                )
+                assert bad_res.status_code == 422
+
     asyncio.run(run_flow())

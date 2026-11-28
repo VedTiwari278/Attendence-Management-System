@@ -18,6 +18,15 @@ from app.schemas.common import (
     LoginRequest,
     OrgRegisterRequest,
     OrgSummary,
+    SelfProfileUpdate,
+)
+
+SELF_EDITABLE_CUSTOM_KEYS = (
+    "guardian_name",
+    "guardian_phone",
+    "parent_email",
+    "emergency_contact",
+    "address",
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -155,3 +164,71 @@ def change_password(
     current_user.must_change_password = False
     db.commit()
     return {"message": "Password updated successfully.", "must_change_password": False}
+
+
+def _validate_optional_email(value: str | None, field_label: str) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    if not cleaned:
+        return None
+    if "@" not in cleaned or "." not in cleaned.split("@")[-1]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Please enter a valid {field_label}.")
+    return cleaned
+
+
+@router.patch("/me/profile", response_model=AuthResponse)
+def update_my_profile(
+    payload: SelfProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    org = db.query(Organization).filter(Organization.id == current_user.organization_id).first()
+    if not org:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+
+    member = (
+        db.query(Member)
+        .filter(Member.user_id == current_user.id, Member.organization_id == org.id)
+        .first()
+    )
+
+    if payload.full_name is not None:
+        cleaned_name = payload.full_name.strip()
+        if len(cleaned_name) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Full name must be at least 2 characters.",
+            )
+        current_user.full_name = cleaned_name
+        if member:
+            member.full_name = cleaned_name
+
+    if payload.email is not None:
+        cleaned_email = _validate_optional_email(payload.email, "contact email")
+        current_user.email = cleaned_email
+        if member:
+            member.email = cleaned_email
+
+    if payload.phone is not None and member:
+        member.phone = payload.phone.strip() or None
+
+    if member:
+        merged_custom = dict(member.custom_data or {})
+        for key in SELF_EDITABLE_CUSTOM_KEYS:
+            val = getattr(payload, key)
+            if val is None:
+                continue
+            if key == "parent_email":
+                cleaned_val = _validate_optional_email(val, "parent email")
+            else:
+                cleaned_val = val.strip() or None
+            if cleaned_val:
+                merged_custom[key] = cleaned_val
+            else:
+                merged_custom.pop(key, None)
+        member.custom_data = merged_custom
+
+    db.commit()
+    db.refresh(current_user)
+    return _build_auth_payload(current_user, org, db)

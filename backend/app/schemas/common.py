@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class OrgRegisterRequest(BaseModel):
@@ -22,6 +22,21 @@ class LoginRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=6, max_length=128)
+
+
+class SelfProfileUpdate(BaseModel):
+    """Only personal & parent/contact details are user-editable; org-admin fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: Optional[str] = Field(default=None, max_length=160)
+    email: Optional[str] = Field(default=None, max_length=180)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    guardian_name: Optional[str] = Field(default=None, max_length=160)
+    guardian_phone: Optional[str] = Field(default=None, max_length=40)
+    parent_email: Optional[str] = Field(default=None, max_length=180)
+    emergency_contact: Optional[str] = Field(default=None, max_length=160)
+    address: Optional[str] = Field(default=None, max_length=400)
 
 
 class OrgSettingsUpdate(BaseModel):
