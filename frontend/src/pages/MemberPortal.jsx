@@ -156,22 +156,22 @@ export default function MemberPortal() {
   const customEntries = Object.entries(user?.custom_data || {}).filter(([, v]) => v);
 
   return (
-    <Box className="cyber-bg min-h-screen px-4 py-6">
-      <Box maxWidth="lg" mx="auto">
-        <Stack spacing={3}>
-          <Paper sx={{ p: 3, borderRadius: '6px' }}>
+    <Box className="cyber-bg min-h-screen w-full px-2 py-3 sm:px-4 sm:py-5">
+      <Box sx={{ width: '100%', minWidth: 0 }}>
+        <Stack spacing={{ xs: 2, sm: 3 }}>
+          <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: '6px' }}>
             <Stack direction="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={2}>
-              <Box>
+              <Box sx={{ minWidth: 0 }}>
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Shield color="primary" fontSize="small" />
-                  <Typography variant="caption" color="primary" fontWeight={700}>
+                  <Typography variant="caption" color="primary" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
                     {organization?.name} &bull; {terms.member_label.toUpperCase()} PORTAL
                   </Typography>
                 </Stack>
-                <Typography variant="h4" sx={{ mt: 0.5 }}>
+                <Typography variant="h4" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
                   Welcome, {user?.full_name}
                 </Typography>
-                <Stack direction="row" flexWrap="wrap" spacing={1} alignItems="center" sx={{ mt: 1 }}>
+                <Stack direction="row" flexWrap="wrap" gap={0.75} alignItems="center" sx={{ mt: 1 }}>
                   {user?.member_code && (
                     <Chip size="small" label={`${terms.id_label}: ${user.member_code}`} variant="outlined" />
                   )}
@@ -199,18 +199,18 @@ export default function MemberPortal() {
                   )}
                 </Stack>
               </Box>
-              <Stack direction="row" spacing={1}>
-                <Button variant="outlined" startIcon={<AccountCircle />} onClick={() => setTab(2)}>
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                <Button size="small" variant="outlined" startIcon={<AccountCircle />} onClick={() => setTab(2)}>
                   My Profile &amp; Report
                 </Button>
-                <Button variant="outlined" startIcon={<Logout />} onClick={logout}>
+                <Button size="small" variant="outlined" startIcon={<Logout />} onClick={logout}>
                   Sign Out
                 </Button>
               </Stack>
             </Stack>
           </Paper>
 
-          <Paper sx={{ px: 2, borderRadius: '6px' }}>
+          <Paper sx={{ px: { xs: 0.5, sm: 2 }, borderRadius: '6px' }}>
             <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
               <Tab icon={<FaceRetouchingNatural />} iconPosition="start" label="Mark Attendance" />
               <Tab
@@ -490,7 +490,7 @@ export default function MemberPortal() {
                 </Stack>
               </Paper>
 
-              <TableContainer component={Paper}>
+              <TableContainer component={Paper} sx={{ overflowX: 'auto', width: '100%' }}>
                 <Table size="small">
                   <TableHead>
                     <TableRow>

@@ -2,6 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-size: 15px !important;
+    line-height: 1.35 !important;
+  }
+
+  .mobile-subheading {
+    font-size: 10px !important;
+    line-height: 1.35 !important;
+  }
+}
+
 @keyframes laserSweep {
   0% {
     top: 8%;

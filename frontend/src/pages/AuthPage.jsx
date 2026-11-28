@@ -132,10 +132,10 @@ export default function AuthPage() {
   }
 
   return (
-    <Box className="cyber-bg flex min-h-screen items-center justify-center px-4 py-8">
-      <Grid container spacing={4} maxWidth="md" alignItems="center">
+    <Box className="cyber-bg flex min-h-screen w-full items-center justify-center px-2 py-4 sm:px-6 sm:py-8">
+      <Grid container spacing={{ xs: 2.5, md: 4 }} sx={{ width: '100%' }} alignItems="center">
         <Grid item xs={12} md={5}>
-          <Stack spacing={2.2}>
+          <Stack spacing={2}>
             <Chip
               icon={<Person sx={{ fontSize: 16 }} />}
               label="MEMBER BIOMETRIC PORTAL"
@@ -168,7 +168,7 @@ export default function AuthPage() {
                   ADMIN / ORGANIZATION PORTAL
                 </Typography>
               </Stack>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, overflowWrap: 'anywhere' }}>
                 Admins register &amp; manage teams at{' '}
                 <span className="font-mono text-cyan-300">http://localhost:5174</span>
               </Typography>
@@ -177,7 +177,7 @@ export default function AuthPage() {
         </Grid>
 
         <Grid item xs={12} md={7}>
-          <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: '6px' }}>
+          <Paper sx={{ p: { xs: 2, sm: 3, md: 4 }, borderRadius: '6px' }}>
             <Typography variant="h5" gutterBottom>
               Member Sign In
             </Typography>

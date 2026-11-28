@@ -1,5 +1,19 @@
 import { createTheme } from '@mui/material/styles';
 
+const mobileHeading = {
+  '@media (max-width:600px)': {
+    fontSize: '15px',
+    lineHeight: 1.35,
+  },
+};
+
+const mobileSubheading = {
+  '@media (max-width:600px)': {
+    fontSize: '10px',
+    lineHeight: 1.35,
+  },
+};
+
 const cyberTheme = createTheme({
   palette: {
     mode: 'dark',
@@ -34,10 +48,25 @@ const cyberTheme = createTheme({
   },
   typography: {
     fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
-    h4: { fontWeight: 700, letterSpacing: '0.02em' },
-    h5: { fontWeight: 700, letterSpacing: '0.02em' },
-    h6: { fontWeight: 600 },
-    button: { textTransform: 'none', fontWeight: 600 },
+    h3: { fontWeight: 800, ...mobileHeading },
+    h4: { fontWeight: 700, letterSpacing: '0.02em', ...mobileHeading },
+    h5: { fontWeight: 700, letterSpacing: '0.02em', ...mobileHeading },
+    h6: { fontWeight: 600, ...mobileHeading },
+    subtitle1: { ...mobileSubheading },
+    subtitle2: { ...mobileSubheading },
+    caption: { ...mobileSubheading },
+    overline: { ...mobileSubheading },
+    body1: {
+      '@media (max-width:600px)': { fontSize: '12px', lineHeight: 1.45 },
+    },
+    body2: {
+      '@media (max-width:600px)': { fontSize: '11px', lineHeight: 1.4 },
+    },
+    button: {
+      textTransform: 'none',
+      fontWeight: 600,
+      '@media (max-width:600px)': { fontSize: '12px' },
+    },
   },
   components: {
     MuiPaper: {
@@ -82,6 +111,10 @@ const cyberTheme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: '6px',
+          '@media (max-width:600px)': {
+            fontSize: '10px',
+            height: '22px',
+          },
         },
       },
     },

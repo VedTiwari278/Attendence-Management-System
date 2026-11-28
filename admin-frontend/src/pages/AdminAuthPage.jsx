@@ -124,10 +124,10 @@ export default function AdminAuthPage() {
   const activePreset = presets.find((p) => p.key === regForm.org_type);
 
   return (
-    <Box className="cyber-bg flex min-h-screen items-center justify-center px-4 py-8">
-      <Grid container spacing={4} maxWidth="lg" alignItems="center">
+    <Box className="cyber-bg flex min-h-screen w-full items-center justify-center px-2 py-4 sm:px-6 sm:py-8">
+      <Grid container spacing={{ xs: 2.5, md: 4 }} sx={{ width: '100%' }} alignItems="center">
         <Grid item xs={12} md={5}>
-          <Stack spacing={2.5}>
+          <Stack spacing={2}>
             <Chip
               icon={<Shield sx={{ fontSize: 16 }} />}
               label="ORGANIZATION & ADMIN CONSOLE"
@@ -158,7 +158,7 @@ export default function AdminAuthPage() {
               <Typography variant="caption" color="primary" sx={{ fontWeight: 700, display: 'block' }}>
                 SEPARATE USER PORTAL
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
                 Employees / Students / Members sign in separately at{' '}
                 <span className="font-mono text-cyan-300">http://localhost:5173</span>
               </Typography>
@@ -167,7 +167,7 @@ export default function AdminAuthPage() {
         </Grid>
 
         <Grid item xs={12} md={7}>
-          <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: '6px' }}>
+          <Paper sx={{ p: { xs: 2, sm: 3, md: 4 }, borderRadius: '6px' }}>
             <Tabs
               value={tab}
               onChange={(_, v) => {

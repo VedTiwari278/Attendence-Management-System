@@ -329,20 +329,21 @@ export default function AdminPortal() {
   ];
 
   return (
-    <Box className="cyber-bg flex min-h-screen flex-col lg:flex-row">
+    <Box className="cyber-bg flex min-h-screen w-full flex-col lg:flex-row">
       {/* Glass Sidebar */}
       <Paper
         square
         sx={{
-          width: { xs: '100%', lg: 270 },
-          p: 2.5,
+          width: { xs: '100%', lg: 260 },
+          flexShrink: 0,
+          p: { xs: 1.5, sm: 2.5 },
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           borderRight: { lg: '1px solid rgba(34, 211, 238, 0.25)' },
         }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="caption" color="primary" sx={{ fontWeight: 700, letterSpacing: '0.1em' }}>
             {terms.org_label.toUpperCase()} ADMIN
           </Typography>
@@ -357,10 +358,10 @@ export default function AdminPortal() {
               navigator.clipboard?.writeText(organization?.slug || '');
               notify(`Org Code "${organization?.slug}" copied!`);
             }}
-            sx={{ mt: 1, mb: 3, fontFamily: 'monospace', cursor: 'pointer' }}
+            sx={{ mt: 1, mb: { xs: 1.5, lg: 3 }, fontFamily: 'monospace', cursor: 'pointer', maxWidth: '100%' }}
           />
 
-          <Stack direction={{ xs: 'row', lg: 'column' }} spacing={1} flexWrap="wrap">
+          <Stack direction={{ xs: 'row', lg: 'column' }} gap={1} flexWrap="wrap">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = section === item.key;
@@ -405,7 +406,7 @@ export default function AdminPortal() {
       </Paper>
 
       {/* Main Content */}
-      <Box component="main" sx={{ flex: 1, p: { xs: 2.5, md: 4 } }}>
+      <Box component="main" sx={{ flex: 1, minWidth: 0, width: '100%', p: { xs: 1.5, sm: 2.5, md: 3 } }}>
         {section === 'dashboard' && stats && (
           <Stack spacing={3}>
             <Stack direction="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={2}>
@@ -551,13 +552,13 @@ export default function AdminPortal() {
               </Button>
             </Stack>
 
-            <Stack direction="row" spacing={2} flexWrap="wrap">
+            <Stack direction="row" gap={1.5} flexWrap="wrap">
               <TextField
                 size="small"
                 placeholder={`Search name, ${terms.id_label}, username...`}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                sx={{ flex: 1, minWidth: 240 }}
+                sx={{ flex: 1, minWidth: { xs: '100%', sm: 240 } }}
               />
               <TextField
                 select
@@ -565,7 +566,7 @@ export default function AdminPortal() {
                 label={`Filter ${terms.group_label}`}
                 value={filterGroup}
                 onChange={(e) => setFilterGroup(e.target.value)}
-                sx={{ minWidth: 200 }}
+                sx={{ minWidth: { xs: '100%', sm: 200 } }}
               >
                 <MenuItem value="">All {terms.group_plural}</MenuItem>
                 {groups.map((g) => (
@@ -576,7 +577,7 @@ export default function AdminPortal() {
               </TextField>
             </Stack>
 
-            <TableContainer component={Paper}>
+            <TableContainer component={Paper} sx={{ overflowX: 'auto', width: '100%' }}>
               <Table size="small">
                 <TableHead>
                   <TableRow>
@@ -663,7 +664,7 @@ export default function AdminPortal() {
         )}
 
         {section === 'kiosk' && (
-          <Stack spacing={2.5} maxWidth="lg" mx="auto">
+          <Stack spacing={2.5} sx={{ width: '100%' }}>
             {kioskResult && (
               <Alert severity={kioskResult.ok ? 'success' : 'error'} variant="filled">
                 <strong>{kioskResult.message}</strong>
@@ -700,7 +701,7 @@ export default function AdminPortal() {
               </Stack>
             </Stack>
 
-            <TableContainer component={Paper}>
+            <TableContainer component={Paper} sx={{ overflowX: 'auto', width: '100%' }}>
               <Table size="small">
                 <TableHead>
                   <TableRow>

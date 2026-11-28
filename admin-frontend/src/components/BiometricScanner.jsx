@@ -478,12 +478,12 @@ export default function BiometricScanner({
 
   const showFloatingHud = mode === "attendance" && faceBox;
   const hudCenterX = faceBox
-    ? Math.min(80, Math.max(20, faceBox.leftPct + faceBox.widthPct / 2))
+    ? Math.min(72, Math.max(28, faceBox.leftPct + faceBox.widthPct / 2))
     : 50;
   const placeBelow = faceBox ? faceBox.topPct < 24 : false;
   const hudTop = faceBox
     ? placeBelow
-      ? Math.min(88, faceBox.topPct + faceBox.heightPct + 2)
+      ? Math.min(86, faceBox.topPct + faceBox.heightPct + 2)
       : Math.max(4, faceBox.topPct - 1.5)
     : 10;
 
@@ -516,7 +516,8 @@ export default function BiometricScanner({
     <Paper
       elevation={0}
       sx={{
-        p: { xs: 2, md: 3 },
+        width: "100%",
+        p: { xs: 1.5, sm: 2.5, md: 3 },
         borderRadius: '6px',
         border: "1px solid rgba(34, 211, 238, 0.35)",
         background:
@@ -526,12 +527,14 @@ export default function BiometricScanner({
       {/* Top Bar matching uploaded reference image */}
       <Stack
         direction="row"
+        flexWrap="wrap"
         alignItems="center"
         justifyContent="space-between"
-        sx={{ mb: 2.5 }}
+        gap={1}
+        sx={{ mb: { xs: 1.5, sm: 2.5 } }}
       >
         <Chip
-          icon={<Security sx={{ fontSize: 16 }} />}
+          icon={<Security sx={{ fontSize: 15 }} />}
           label={
             mediapipeActive ? "BIOMETRIC HUD ACTIVE" : "SERVER SCANNER ACTIVE"
           }
@@ -547,7 +550,8 @@ export default function BiometricScanner({
           variant="h5"
           sx={{
             fontWeight: 800,
-            letterSpacing: "0.14em",
+            fontSize: { xs: "15px", sm: "1.35rem" },
+            letterSpacing: { xs: "0.06em", sm: "0.14em" },
             background:
               "linear-gradient(90deg, #e0f2fe 0%, #00e5ff 50%, #818cf8 100%)",
             WebkitBackgroundClip: "text",
@@ -568,7 +572,7 @@ export default function BiometricScanner({
             Back
           </Button>
         ) : (
-          <Box sx={{ width: 72 }} />
+          <Box sx={{ width: 72, display: { xs: "none", sm: "block" } }} />
         )}
       </Stack>
 
@@ -577,14 +581,14 @@ export default function BiometricScanner({
           {cameraError}
         </Alert>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className="grid w-full gap-4 lg:grid-cols-12">
           {/* LEFT PANEL: Live Camera + Biometric Reticle + Moving AR Detail Card */}
           <div className="relative overflow-hidden rounded-md border border-cyan-400/35 bg-black shadow-[0_0_30px_rgba(0,229,255,0.14)] lg:col-span-7">
             <video
               ref={videoRef}
               playsInline
               muted
-              className="aspect-video w-full -scale-x-100 object-cover"
+              className="aspect-[4/5] w-full -scale-x-100 object-cover sm:aspect-video"
             />
             <canvas ref={canvasRef} className="hidden" />
 
@@ -626,7 +630,7 @@ export default function BiometricScanner({
             {/* Moving Floating AR Detail Card Directly Above Detected Face */}
             {showFloatingHud && (
               <div
-                className="pointer-events-none absolute z-20 w-64 max-w-[85%] transition-[left,top] duration-75 ease-out"
+                className="pointer-events-none absolute z-20 w-52 max-w-[88%] transition-[left,top] duration-75 ease-out sm:w-64"
                 style={{
                   left: `${hudCenterX}%`,
                   top: `${hudTop}%`,
@@ -699,8 +703,8 @@ export default function BiometricScanner({
             )}
 
             {mode === "enroll" && activeStep && (
-              <div className="absolute inset-x-3 bottom-3 rounded-md border border-cyan-400/30 bg-slate-950/85 px-4 py-2 backdrop-blur">
-                <div className="flex items-center justify-between text-xs">
+              <div className="absolute inset-x-2 bottom-2 rounded-md border border-cyan-400/30 bg-slate-950/85 px-2.5 py-1.5 backdrop-blur sm:inset-x-3 sm:bottom-3 sm:px-4 sm:py-2">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] sm:text-xs">
                   <span className="font-semibold text-cyan-300">
                     Angle {stepIdx + 1}/{ENROLL_STEPS.length}:{" "}
                     {activeStep.title}
@@ -712,8 +716,8 @@ export default function BiometricScanner({
           </div>
 
           {/* RIGHT PANEL: Holographic Wireframe Scanner + Progress Bar + Face Detector Button */}
-          <div className="glass-panel relative flex flex-col justify-between overflow-hidden rounded-md p-5 lg:col-span-5">
-            <div className="text-center text-xs font-bold tracking-[0.22em] text-cyan-200">
+          <div className="glass-panel relative flex flex-col justify-between overflow-hidden rounded-md p-3.5 sm:p-5 lg:col-span-5">
+            <div className="text-center text-[10px] font-bold tracking-[0.14em] text-cyan-200 sm:text-xs sm:tracking-[0.22em]">
               FACE RECOGNITION
             </div>
 
@@ -906,12 +910,15 @@ export default function BiometricScanner({
       <Typography
         align="center"
         variant="caption"
+        className="mobile-subheading"
         sx={{
           display: "block",
-          mt: 2,
+          mt: { xs: 1.5, sm: 2 },
           color: "#67e8f9",
-          letterSpacing: "0.08em",
+          letterSpacing: { xs: "0.04em", sm: "0.08em" },
+          fontSize: { xs: "10px", sm: "0.75rem" },
           fontWeight: 600,
+          overflowWrap: "anywhere",
         }}
       >
         Frontal Face Detector &bull; Multi-Angle ArcFace 512-d &amp; Liveness
