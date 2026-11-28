@@ -233,6 +233,37 @@ def test_end_to_end_multi_tenant_and_arcface_pipeline(db, monkeypatch):
     assert att_ok["log"]["status"] == "present"
     assert att_ok["confidence"] > 0.9
 
+    # 7b. Repeat check-in while already checked in MUST BE BLOCKED (409 Conflict)
+    with pytest.raises(HTTPException) as exc_dup_checkin:
+        mark_attendance(
+            AttendanceMarkRequest(
+                image_base64=face_img,
+                capture_mode="kiosk",
+                action="check_in",
+                liveness_verified_client=True,
+                local_date="2026-11-28",
+                local_time="19:42",
+            ),
+            current_user=admin_a,
+            db=db,
+        )
+    assert exc_dup_checkin.value.status_code == 409
+
+    # 7c. Auto-scan within 30s cooldown returns already_checked_in (does NOT create 2nd check-in or instant check-out)
+    att_cooldown = mark_attendance(
+        AttendanceMarkRequest(
+            image_base64=face_img,
+            capture_mode="kiosk",
+            action="auto",
+            liveness_verified_client=True,
+            local_date="2026-11-28",
+            local_time="19:42",
+        ),
+        current_user=admin_a,
+        db=db,
+    )
+    assert att_cooldown["event"] == "already_checked_in"
+
     with pytest.raises(HTTPException) as exc_tenant_face:
         mark_attendance(
             AttendanceMarkRequest(
@@ -245,7 +276,7 @@ def test_end_to_end_multi_tenant_and_arcface_pipeline(db, monkeypatch):
         )
     assert exc_tenant_face.value.status_code == 401
 
-    # 8. Live AR identify_face reflects checked_in state after attendance
+    # 8. Live AR identify_face reflects checked_in state, then explicit check_out calculates duration & early leave
     id_after = identify_face(
         FaceIdentifyRequest(image_base64=face_img, mode="kiosk", local_date="2026-11-28"),
         current_user=admin_a,
@@ -253,6 +284,23 @@ def test_end_to_end_multi_tenant_and_arcface_pipeline(db, monkeypatch):
     )
     assert id_after["matched"] is True
     assert id_after["today_status"]["state"] == "checked_in"
+
+    att_out = mark_attendance(
+        AttendanceMarkRequest(
+            image_base64=face_img,
+            capture_mode="kiosk",
+            action="check_out",
+            liveness_verified_client=True,
+            local_date="2026-11-28",
+            local_time="20:00",
+        ),
+        current_user=admin_a,
+        db=db,
+    )
+    assert att_out["event"] == "check_out"
+    assert att_out["log"]["early_leave_minutes"] == 90  # 21:30 end - 20:00 checkout
+    assert att_out["log"]["status"] == "short_attendance"  # < 50% of 120m scheduled class
+    assert att_out["log"]["attendance_credit"] == 0.0
 
     # 9. Dashboard stats (total_members must be 1, excluding org_admin)
     dash = get_dashboard_stats(date="2026-11-28", current_user=admin_a, db=db)

@@ -355,5 +355,7 @@ def identify_face(
             "status": today_log.status if today_log else None,
             "check_in_at": today_log.check_in_at if today_log else None,
             "check_out_at": today_log.check_out_at if today_log else None,
+            "duration_minutes": today_log.duration_minutes if today_log else None,
+            "late_minutes": today_log.late_minutes if today_log else 0,
         },
     }

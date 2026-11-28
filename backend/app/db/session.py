@@ -41,14 +41,42 @@ def init_db() -> None:
     import app.db.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
 
-    # Idempotent lightweight migration for users.full_name on existing databases
+    # Idempotent lightweight migrations for existing SQLite / PostgreSQL databases
     with engine.begin() as conn:
         if settings.is_postgres:
             conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(160);"))
+            conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS duration_minutes INTEGER;"))
+            conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS late_minutes INTEGER NOT NULL DEFAULT 0;"))
+            conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS early_leave_minutes INTEGER NOT NULL DEFAULT 0;"))
+            conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS attendance_credit DOUBLE PRECISION NOT NULL DEFAULT 1.0;"))
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_open_checkin_per_day "
+                    "ON attendance_logs (organization_id, member_id, attendance_date) "
+                    "WHERE check_out_at IS NULL;"
+                )
+            )
         else:
-            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users);")).fetchall()]
-            if "full_name" not in cols:
+            user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users);")).fetchall()]
+            if "full_name" not in user_cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN full_name VARCHAR(160);"))
+
+            att_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(attendance_logs);")).fetchall()]
+            if "duration_minutes" not in att_cols:
+                conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN duration_minutes INTEGER;"))
+            if "late_minutes" not in att_cols:
+                conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN late_minutes INTEGER NOT NULL DEFAULT 0;"))
+            if "early_leave_minutes" not in att_cols:
+                conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN early_leave_minutes INTEGER NOT NULL DEFAULT 0;"))
+            if "attendance_credit" not in att_cols:
+                conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN attendance_credit FLOAT NOT NULL DEFAULT 1.0;"))
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_open_checkin_per_day "
+                    "ON attendance_logs (organization_id, member_id, attendance_date) "
+                    "WHERE check_out_at IS NULL;"
+                )
+            )
 
 
 def get_db():

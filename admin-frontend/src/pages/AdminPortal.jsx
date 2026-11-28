@@ -224,7 +224,7 @@ export default function AdminPortal() {
     }
   };
 
-  const handleKioskCapture = async ({ image_base64, liveness_verified_client }) => {
+  const handleKioskCapture = async ({ image_base64, liveness_verified_client, action }) => {
     setSubmitting(true);
     try {
       const res = await apiRequest('/api/attendance/mark', {
@@ -232,7 +232,7 @@ export default function AdminPortal() {
         body: JSON.stringify({
           image_base64,
           capture_mode: 'kiosk',
-          action: 'auto',
+          action: action || 'auto',
           liveness_verified_client,
           local_date: getLocalDateISO(),
           local_time: getLocalTime24(),
@@ -669,35 +669,59 @@ export default function AdminPortal() {
                     <TableCell>{terms.group_label}</TableCell>
                     <TableCell>Check In</TableCell>
                     <TableCell>Check Out</TableCell>
+                    <TableCell>Available</TableCell>
+                    <TableCell>Timing Flags</TableCell>
                     <TableCell>Status</TableCell>
                     <TableCell>Confidence</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {logs.map((l) => (
-                    <TableRow key={l.id} hover>
-                      <TableCell>{formatDisplayDate(l.attendance_date)}</TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', color: '#67e8f9' }}>{l.member_code}</TableCell>
-                      <TableCell>{l.member_name}</TableCell>
-                      <TableCell>{l.group_name || '—'}</TableCell>
-                      <TableCell>{formatTimestamp12h(l.check_in_at)}</TableCell>
-                      <TableCell>{formatTimestamp12h(l.check_out_at)}</TableCell>
-                      <TableCell>
-                        <Chip
-                          size="small"
-                          label={l.status}
-                          color={l.status === 'late' ? 'warning' : 'success'}
-                          variant="outlined"
-                        />
-                      </TableCell>
-                      <TableCell>
-                        {(l.confidence_score * 100).toFixed(1)}% ({l.capture_mode})
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {logs.map((l) => {
+                    const chipColor =
+                      l.status === 'present'
+                        ? 'success'
+                        : l.status === 'short_attendance'
+                        ? 'error'
+                        : 'warning';
+                    return (
+                      <TableRow key={l.id} hover>
+                        <TableCell>{formatDisplayDate(l.attendance_date)}</TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', color: '#67e8f9' }}>{l.member_code}</TableCell>
+                        <TableCell>{l.member_name}</TableCell>
+                        <TableCell>{l.group_name || '—'}</TableCell>
+                        <TableCell>{formatTimestamp12h(l.check_in_at)}</TableCell>
+                        <TableCell>{formatTimestamp12h(l.check_out_at)}</TableCell>
+                        <TableCell>
+                          {l.duration_formatted
+                            ? `${l.duration_formatted} (${Math.round((l.attendance_credit ?? 1) * 100)}%)`
+                            : 'Active'}
+                        </TableCell>
+                        <TableCell sx={{ fontSize: 12 }}>
+                          {l.late_minutes > 0 && <span className="text-amber-300">Late {l.late_minutes}m </span>}
+                          {l.early_leave_minutes > 0 && (
+                            <span className="text-rose-300">Early {l.early_leave_minutes}m</span>
+                          )}
+                          {!l.late_minutes && !l.early_leave_minutes && (
+                            <span className="text-emerald-300">On Time</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={l.status.replace(/_/g, ' ')}
+                            color={chipColor}
+                            variant="outlined"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          {(l.confidence_score * 100).toFixed(1)}% ({l.capture_mode})
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {logs.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={8} align="center" sx={{ py: 4, color: '#94a3b8' }}>
+                      <TableCell colSpan={10} align="center" sx={{ py: 4, color: '#94a3b8' }}>
                         No logs for {formatDisplayDate(filterDate)}.
                       </TableCell>
                     </TableRow>
@@ -777,7 +801,7 @@ export default function AdminPortal() {
                       type="number"
                       fullWidth
                       size="small"
-                      label="Grace Minutes"
+                      label="Late Grace (min)"
                       inputProps={{ min: 0, max: 120 }}
                       value={settingsForm.attendance_policy.late_grace_minutes ?? 15}
                       onChange={(e) =>
@@ -786,6 +810,82 @@ export default function AdminPortal() {
                           attendance_policy: {
                             ...settingsForm.attendance_policy,
                             late_grace_minutes: Number(e.target.value) || 0,
+                          },
+                        })
+                      }
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={3}>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Early Leave Grace (min)"
+                      inputProps={{ min: 0, max: 120 }}
+                      value={settingsForm.attendance_policy.early_leave_grace_minutes ?? 15}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          attendance_policy: {
+                            ...settingsForm.attendance_policy,
+                            early_leave_grace_minutes: Number(e.target.value) || 0,
+                          },
+                        })
+                      }
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={3}>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Full Day Min %"
+                      inputProps={{ min: 10, max: 100 }}
+                      value={settingsForm.attendance_policy.min_full_day_pct ?? 75}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          attendance_policy: {
+                            ...settingsForm.attendance_policy,
+                            min_full_day_pct: Number(e.target.value) || 75,
+                          },
+                        })
+                      }
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={3}>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Half Day Min %"
+                      inputProps={{ min: 5, max: 90 }}
+                      value={settingsForm.attendance_policy.min_half_day_pct ?? 50}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          attendance_policy: {
+                            ...settingsForm.attendance_policy,
+                            min_half_day_pct: Number(e.target.value) || 50,
+                          },
+                        })
+                      }
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={3}>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Auto-Scan Cooldown (sec)"
+                      inputProps={{ min: 0, max: 600 }}
+                      value={settingsForm.attendance_policy.checkout_cooldown_seconds ?? 30}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          attendance_policy: {
+                            ...settingsForm.attendance_policy,
+                            checkout_cooldown_seconds: Number(e.target.value) || 0,
                           },
                         })
                       }

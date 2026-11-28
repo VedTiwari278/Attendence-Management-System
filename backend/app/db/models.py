@@ -9,10 +9,12 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     JSON,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import TypeDecorator
@@ -177,6 +179,15 @@ class AttendanceLog(Base):
     __table_args__ = (
         Index("ix_att_org_date", "organization_id", "attendance_date"),
         Index("ix_att_org_member_date", "organization_id", "member_id", "attendance_date"),
+        Index(
+            "uq_open_checkin_per_day",
+            "organization_id",
+            "member_id",
+            "attendance_date",
+            unique=True,
+            sqlite_where=text("check_out_at IS NULL"),
+            postgresql_where=text("check_out_at IS NULL"),
+        ),
     )
 
     id = Column(String(36), primary_key=True, default=_uuid)
@@ -187,7 +198,11 @@ class AttendanceLog(Base):
     attendance_date = Column(String(12), nullable=False)  # YYYY-MM-DD in local org date
     check_in_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     check_out_at = Column(DateTime(timezone=True), nullable=True)
-    status = Column(String(30), nullable=False, default="present")  # present | late | half_day
+    duration_minutes = Column(Integer, nullable=True)
+    late_minutes = Column(Integer, nullable=False, default=0)
+    early_leave_minutes = Column(Integer, nullable=False, default=0)
+    attendance_credit = Column(Float, nullable=False, default=1.0)
+    status = Column(String(30), nullable=False, default="present")  # present | late | half_day | early_exit | short_attendance
     capture_mode = Column(String(30), nullable=False, default="self")  # self | kiosk | admin
     confidence_score = Column(Float, nullable=False, default=0.0)
     liveness_passed = Column(Boolean, nullable=False, default=True)

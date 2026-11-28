@@ -16,9 +16,11 @@ from app.services.face_engine import get_face_engine
 router = APIRouter(prefix="/api/attendance", tags=["Attendance"])
 
 
-def _to_minutes(hhmm: str) -> int | None:
+def _to_minutes(hhmm: str | None) -> int | None:
+    if not hhmm:
+        return None
     try:
-        parts = hhmm.strip().split(":")
+        parts = str(hhmm).strip().split(":")
         h, m = int(parts[0]), int(parts[1])
         if 0 <= h <= 23 and 0 <= m <= 59:
             return h * 60 + m
@@ -27,31 +29,114 @@ def _to_minutes(hhmm: str) -> int | None:
     return None
 
 
-def _determine_status(org: Organization, member: Member, local_time_hhmm: str) -> str:
+def _get_scheduled_window(org: Organization, member: Member) -> tuple[int | None, int | None, int]:
+    policy = org.attendance_policy or {}
+    default_dur = int(policy.get("default_session_minutes", 480) or 480)
+
+    start_mins = _to_minutes(member.group.schedule_start) if member.group else None
+    end_mins = _to_minutes(member.group.schedule_end) if member.group else None
+
+    if start_mins is not None and end_mins is not None:
+        diff = end_mins - start_mins
+        if diff <= 0:
+            diff += 24 * 60  # Overnight shift support
+        return start_mins, end_mins, max(30, diff)
+
+    if start_mins is None:
+        start_mins = _to_minutes(policy.get("late_after_time"))
+    return start_mins, end_mins, max(30, default_dur)
+
+
+def _format_duration(minutes: int | None) -> str | None:
+    if minutes is None:
+        return None
+    hrs = minutes // 60
+    rem = minutes % 60
+    if hrs > 0:
+        return f"{hrs}h {rem}m"
+    return f"{rem}m"
+
+
+def _evaluate_check_in(org: Organization, member: Member, local_time_hhmm: str) -> tuple[str, int, float]:
     policy = org.attendance_policy or {}
     if not policy.get("enable_late_marking", True):
-        return "present"
+        return "present", 0, 1.0
 
     arrival_mins = _to_minutes(local_time_hhmm)
     if arrival_mins is None:
-        return "present"
+        return "present", 0, 1.0
 
     grace_mins = int(policy.get("late_grace_minutes", 15) or 0)
+    start_mins, _, scheduled_mins = _get_scheduled_window(org, member)
 
-    # Prefer the member's Group/Batch/Shift schedule_start when available
-    if member.group and member.group.schedule_start:
-        start_mins = _to_minutes(member.group.schedule_start)
-        if start_mins is not None:
-            cutoff_mins = start_mins + grace_mins
-            return "late" if arrival_mins > cutoff_mins else "present"
+    if member.group and member.group.schedule_start and start_mins is not None:
+        cutoff_mins = start_mins + grace_mins
+        if arrival_mins <= cutoff_mins:
+            return "present", 0, 1.0
+        late_mins = arrival_mins - start_mins
+    else:
+        late_after = _to_minutes(policy.get("late_after_time"))
+        if late_after is None or arrival_mins <= late_after:
+            return "present", 0, 1.0
+        late_mins = arrival_mins - late_after
 
-    late_after = policy.get("late_after_time")
-    if not late_after:
-        return "present"
-    cutoff_mins = _to_minutes(late_after)
-    if cutoff_mins is None:
-        return "present"
-    return "late" if arrival_mins > cutoff_mins else "present"
+    # Educational institutions (school / coaching): arriving past half the session counts as half_day
+    if org.org_type in ("school", "coaching") and late_mins >= (scheduled_mins * 0.5):
+        return "half_day", late_mins, 0.5
+
+    return "late", late_mins, 0.75
+
+
+def _evaluate_check_out(
+    org: Organization,
+    member: Member,
+    log: AttendanceLog,
+    checkout_utc: datetime,
+    local_time_hhmm: str,
+) -> tuple[str, int, int, float]:
+    policy = org.attendance_policy or {}
+    check_in_utc = log.check_in_at
+    if check_in_utc.tzinfo is None:
+        check_in_utc = check_in_utc.replace(tzinfo=timezone.utc)
+
+    duration_mins = max(0, int(round((checkout_utc - check_in_utc).total_seconds() / 60)))
+    _, end_mins, scheduled_mins = _get_scheduled_window(org, member)
+
+    early_grace = int(policy.get("early_leave_grace_minutes", 15) or 0)
+    early_leave_mins = 0
+    checkout_local_mins = _to_minutes(local_time_hhmm)
+    if end_mins is not None and checkout_local_mins is not None:
+        raw_early = end_mins - checkout_local_mins
+        if raw_early > early_grace:
+            early_leave_mins = raw_early
+
+    min_full_pct = float(policy.get("min_full_day_pct", 75 if org.org_type in ("school", "coaching") else 85))
+    min_half_pct = float(policy.get("min_half_day_pct", 50))
+    pct = (duration_mins / max(1, scheduled_mins)) * 100.0
+
+    # Organization-specific attendance credit & status calculation
+    if org.org_type in ("school", "coaching"):
+        # Educational orgs prioritize session attendance percentage and early exit tracking
+        if pct < min_half_pct:
+            return "short_attendance", duration_mins, early_leave_mins, 0.0
+        if pct < min_full_pct:
+            return "half_day", duration_mins, early_leave_mins, 0.5
+        if early_leave_mins > 0:
+            return "early_exit", duration_mins, early_leave_mins, 0.75
+        if log.late_minutes > 0:
+            return "late", duration_mins, 0, 0.75
+        return "present", duration_mins, 0, 1.0
+
+    # Company / Library / Custom: duration-based full-day vs half-day vs early exit
+    if pct < min_half_pct:
+        return "short_attendance", duration_mins, early_leave_mins, 0.0
+    if pct < min_full_pct:
+        return "half_day", duration_mins, early_leave_mins, 0.5
+    if early_leave_mins > 0:
+        return "early_exit", duration_mins, early_leave_mins, 0.75
+    if log.late_minutes > 0:
+        return "late", duration_mins, 0, 0.85
+    return "present", duration_mins, 0, 1.0
 
 
 def _serialize_log(log: AttendanceLog, member: Member | None = None) -> dict:
@@ -65,6 +150,11 @@ def _serialize_log(log: AttendanceLog, member: Member | None = None) -> dict:
         "attendance_date": log.attendance_date,
         "check_in_at": log.check_in_at,
         "check_out_at": log.check_out_at,
+        "duration_minutes": log.duration_minutes,
+        "duration_formatted": _format_duration(log.duration_minutes),
+        "late_minutes": log.late_minutes or 0,
+        "early_leave_minutes": log.early_leave_minutes or 0,
+        "attendance_credit": log.attendance_credit if log.attendance_credit is not None else 1.0,
         "status": log.status,
         "capture_mode": log.capture_mode,
         "confidence_score": round(log.confidence_score, 4),
@@ -145,7 +235,74 @@ def mark_attendance(
             )
 
     policy_mode = policy.get("mode", "check_in_out")
-    existing_log = (
+
+    # Look for an active OPEN check-in on today's date (check_out_at IS NULL)
+    open_log = (
+        db.query(AttendanceLog)
+        .filter(
+            AttendanceLog.organization_id == org_id,
+            AttendanceLog.member_id == matched_member.id,
+            AttendanceLog.attendance_date == today_str,
+            AttendanceLog.check_out_at.is_(None),
+        )
+        .first()
+    )
+
+    if open_log:
+        # Strict rule: NEVER allow a second check-in while an open check-in exists without checkout!
+        if payload.action == "check_in":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{matched_member.full_name} is already checked in for {today_str}. Please check out first.",
+            )
+
+        # Anti-double-blink cooldown on auto-scan so someone doesn't accidentally check out 2s after check-in
+        check_in_utc = open_log.check_in_at
+        if check_in_utc.tzinfo is None:
+            check_in_utc = check_in_utc.replace(tzinfo=timezone.utc)
+        elapsed_sec = (now_utc - check_in_utc).total_seconds()
+        cooldown_sec = int(policy.get("checkout_cooldown_seconds", 30) or 0)
+        if payload.action == "auto" and elapsed_sec < cooldown_sec:
+            remaining = max(1, int(cooldown_sec - elapsed_sec))
+            return {
+                "event": "already_checked_in",
+                "message": f"{matched_member.full_name} already checked in. Wait {remaining}s or use Check Out.",
+                "matched_angle": matched_angle,
+                "confidence": round(similarity, 4),
+                "log": _serialize_log(open_log, matched_member),
+            }
+
+        # Close open check-in -> Check Out with full duration / early-leave / org calculation
+        final_status, dur_mins, early_mins, credit = _evaluate_check_out(
+            org, matched_member, open_log, now_utc, local_time_str
+        )
+        open_log.check_out_at = now_utc
+        open_log.duration_minutes = dur_mins
+        open_log.early_leave_minutes = early_mins
+        open_log.attendance_credit = credit
+        open_log.status = final_status
+        db.commit()
+        db.refresh(open_log)
+
+        dur_text = _format_duration(dur_mins)
+        extra = f" • Early by {early_mins}m" if early_mins > 0 else ""
+        return {
+            "event": "check_out",
+            "message": f"Goodbye {matched_member.full_name}! Checked out (Available: {dur_text}, Status: {final_status}{extra}).",
+            "matched_angle": matched_angle,
+            "confidence": round(similarity, 4),
+            "log": _serialize_log(open_log, matched_member),
+        }
+
+    # No open check-in exists right now; check if they explicitly tried to check_out
+    if payload.action == "check_out":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{matched_member.full_name} has no active check-in to check out from.",
+        )
+
+    # For daily_mark mode (e.g. School), check if a completed log already exists today
+    existing_closed = (
         db.query(AttendanceLog)
         .filter(
             AttendanceLog.organization_id == org_id,
@@ -155,37 +312,25 @@ def mark_attendance(
         .order_by(AttendanceLog.check_in_at.desc())
         .first()
     )
-
-    if existing_log and existing_log.check_out_at is None and (
-        payload.action == "check_out" or (payload.action == "auto" and policy_mode == "check_in_out")
-    ):
-        existing_log.check_out_at = now_utc
-        db.commit()
-        db.refresh(existing_log)
-        return {
-            "event": "check_out",
-            "message": f"Goodbye {matched_member.full_name}! Checked out successfully.",
-            "matched_angle": matched_angle,
-            "confidence": round(similarity, 4),
-            "log": _serialize_log(existing_log, matched_member),
-        }
-
-    if existing_log and policy_mode == "daily_mark" and payload.action != "check_out":
+    if existing_closed and policy_mode == "daily_mark":
         return {
             "event": "already_marked",
-            "message": f"{matched_member.full_name} is already marked {existing_log.status} for {today_str}.",
+            "message": f"{matched_member.full_name} already completed attendance ({existing_closed.status}) for {today_str}.",
             "matched_angle": matched_angle,
             "confidence": round(similarity, 4),
-            "log": _serialize_log(existing_log, matched_member),
+            "log": _serialize_log(existing_closed, matched_member),
         }
 
-    att_status = _determine_status(org, matched_member, local_time_str)
+    att_status, late_mins, credit = _evaluate_check_in(org, matched_member, local_time_str)
     new_log = AttendanceLog(
         organization_id=org_id,
         member_id=matched_member.id,
         group_id=matched_member.group_id,
         attendance_date=today_str,
         check_in_at=now_utc,
+        late_minutes=late_mins,
+        early_leave_minutes=0,
+        attendance_credit=credit,
         status=att_status,
         capture_mode=mode,
         confidence_score=float(similarity),
@@ -196,9 +341,10 @@ def mark_attendance(
     db.commit()
     db.refresh(new_log)
 
+    late_text = f", Late by {late_mins}m" if late_mins > 0 else ""
     return {
         "event": "check_in",
-        "message": f"Welcome {matched_member.full_name}! Attendance marked ({att_status}).",
+        "message": f"Welcome {matched_member.full_name}! Checked in ({att_status}{late_text}).",
         "matched_angle": matched_angle,
         "confidence": round(similarity, 4),
         "log": _serialize_log(new_log, matched_member),
@@ -267,7 +413,23 @@ def export_attendance_csv(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Date", "Member Code", "Name", "Group", "Status", "Check In (UTC)", "Check Out (UTC)", "Mode", "Confidence"])
+    writer.writerow(
+        [
+            "Date",
+            "Member Code",
+            "Name",
+            "Group",
+            "Status",
+            "Check In (UTC)",
+            "Check Out (UTC)",
+            "Duration (min)",
+            "Late (min)",
+            "Early Leave (min)",
+            "Credit",
+            "Mode",
+            "Confidence",
+        ]
+    )
     for log in logs:
         m = log.member
         writer.writerow(
@@ -279,6 +441,10 @@ def export_attendance_csv(
                 log.status,
                 log.check_in_at.isoformat() if log.check_in_at else "",
                 log.check_out_at.isoformat() if log.check_out_at else "",
+                log.duration_minutes if log.duration_minutes is not None else "",
+                log.late_minutes or 0,
+                log.early_leave_minutes or 0,
+                log.attendance_credit if log.attendance_credit is not None else 1.0,
                 log.capture_mode,
                 f"{log.confidence_score:.3f}",
             ]

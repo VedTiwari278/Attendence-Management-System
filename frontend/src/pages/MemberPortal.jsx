@@ -67,7 +67,7 @@ export default function MemberPortal() {
     }
   };
 
-  const handleSelfAttendance = async ({ image_base64, liveness_verified_client }) => {
+  const handleSelfAttendance = async ({ image_base64, liveness_verified_client, action }) => {
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -76,7 +76,7 @@ export default function MemberPortal() {
         body: JSON.stringify({
           image_base64,
           capture_mode: 'self',
-          action: 'auto',
+          action: action || 'auto',
           liveness_verified_client,
           local_date: getLocalDateISO(),
           local_time: getLocalTime24(),
@@ -209,32 +209,56 @@ export default function MemberPortal() {
                     <TableCell>Date</TableCell>
                     <TableCell>Check In</TableCell>
                     <TableCell>Check Out</TableCell>
+                    <TableCell>Available</TableCell>
+                    <TableCell>Timing Flags</TableCell>
                     <TableCell>Status</TableCell>
                     <TableCell>Mode &amp; Confidence</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {logs.map((l) => (
-                    <TableRow key={l.id} hover>
-                      <TableCell>{formatDisplayDate(l.attendance_date)}</TableCell>
-                      <TableCell>{formatTimestamp12h(l.check_in_at)}</TableCell>
-                      <TableCell>{formatTimestamp12h(l.check_out_at)}</TableCell>
-                      <TableCell>
-                        <Chip
-                          size="small"
-                          label={l.status}
-                          color={l.status === 'late' ? 'warning' : 'success'}
-                          variant="outlined"
-                        />
-                      </TableCell>
-                      <TableCell>
-                        {l.capture_mode} &bull; {(l.confidence_score * 100).toFixed(1)}%
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {logs.map((l) => {
+                    const chipColor =
+                      l.status === 'present'
+                        ? 'success'
+                        : l.status === 'short_attendance'
+                        ? 'error'
+                        : 'warning';
+                    return (
+                      <TableRow key={l.id} hover>
+                        <TableCell>{formatDisplayDate(l.attendance_date)}</TableCell>
+                        <TableCell>{formatTimestamp12h(l.check_in_at)}</TableCell>
+                        <TableCell>{formatTimestamp12h(l.check_out_at)}</TableCell>
+                        <TableCell>
+                          {l.duration_formatted
+                            ? `${l.duration_formatted} (${Math.round((l.attendance_credit ?? 1) * 100)}%)`
+                            : 'Active'}
+                        </TableCell>
+                        <TableCell sx={{ fontSize: 12 }}>
+                          {l.late_minutes > 0 && <span className="text-amber-300">Late {l.late_minutes}m </span>}
+                          {l.early_leave_minutes > 0 && (
+                            <span className="text-rose-300">Early {l.early_leave_minutes}m</span>
+                          )}
+                          {!l.late_minutes && !l.early_leave_minutes && (
+                            <span className="text-emerald-300">On Time</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={l.status.replace(/_/g, ' ')}
+                            color={chipColor}
+                            variant="outlined"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          {l.capture_mode} &bull; {(l.confidence_score * 100).toFixed(1)}%
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {logs.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={5} align="center" sx={{ py: 4, color: '#94a3b8' }}>
+                      <TableCell colSpan={7} align="center" sx={{ py: 4, color: '#94a3b8' }}>
                         No attendance records yet.
                       </TableCell>
                     </TableRow>
