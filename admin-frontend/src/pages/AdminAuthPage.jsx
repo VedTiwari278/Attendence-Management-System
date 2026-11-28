@@ -31,10 +31,38 @@ const PRESET_ICONS = {
   custom: AdminPanelSettings,
 };
 
+const DEFAULT_PRESETS = [
+  {
+    key: 'company',
+    display_name: 'Company / Corporate',
+    terminology: { group_label: 'Team / Department', member_label: 'Employee', id_label: 'Employee ID' },
+  },
+  {
+    key: 'school',
+    display_name: 'School / College',
+    terminology: { group_label: 'Class / Section', member_label: 'Student', id_label: 'Admission / Roll No' },
+  },
+  {
+    key: 'coaching',
+    display_name: 'Coaching Institute',
+    terminology: { group_label: 'Batch / Course', member_label: 'Student', id_label: 'Enrollment ID' },
+  },
+  {
+    key: 'library',
+    display_name: 'Library / Study Hall',
+    terminology: { group_label: 'Shift / Zone', member_label: 'Member', id_label: 'Library Card ID' },
+  },
+  {
+    key: 'custom',
+    display_name: 'Custom Business / Organization',
+    terminology: { group_label: 'Group', member_label: 'Member', id_label: 'Member ID' },
+  },
+];
+
 export default function AdminAuthPage() {
   const { loginSuccess } = useAuth();
   const [tab, setTab] = useState(0); // 0 = Admin Login, 1 = Register Organization
-  const [presets, setPresets] = useState([]);
+  const [presets, setPresets] = useState(DEFAULT_PRESETS);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -51,7 +79,11 @@ export default function AdminAuthPage() {
 
   useEffect(() => {
     apiRequest('/api/org/presets')
-      .then((d) => setPresets(d.presets || []))
+      .then((d) => {
+        if (Array.isArray(d.presets) && d.presets.length > 0) {
+          setPresets(d.presets);
+        }
+      })
       .catch(() => {});
   }, []);
 
