@@ -606,7 +606,7 @@ export default function BiometricScanner({
                 }}
               >
                 <div
-                  className={`h-full w-full rounded-xl border-2 ${
+                  className={`h-full w-full rounded-md border-2 ${
                     identifyState?.status === "matched"
                       ? "border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.45)]"
                       : identifyState?.status === "unknown"
@@ -636,7 +636,7 @@ export default function BiometricScanner({
                 }}
               >
                 {identifyState?.status === "matched" && matchedMember ? (
-                  <div className="rounded-xl border border-cyan-400/70 bg-slate-950/90 px-3.5 py-2.5 shadow-[0_0_25px_rgba(0,229,255,0.35)] backdrop-blur-md">
+                  <div className="rounded-md border border-cyan-400/70 bg-slate-950/90 px-3.5 py-2.5 shadow-[0_0_25px_rgba(0,229,255,0.35)] backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate text-xs font-bold text-white">
@@ -680,7 +680,7 @@ export default function BiometricScanner({
                     </div>
                   </div>
                 ) : identifyState?.status === "unknown" ? (
-                  <div className="rounded-xl border border-rose-400/60 bg-slate-950/90 px-3 py-2 text-center backdrop-blur-md">
+                  <div className="rounded-md border border-rose-400/60 bg-slate-950/90 px-3 py-2 text-center backdrop-blur-md">
                     <div className="text-xs font-semibold text-rose-300">
                       Unrecognized Face
                     </div>
@@ -689,7 +689,7 @@ export default function BiometricScanner({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-cyan-400/60 bg-slate-950/85 px-3 py-1.5 text-center backdrop-blur-md">
+                  <div className="rounded-md border border-cyan-400/60 bg-slate-950/85 px-3 py-1.5 text-center backdrop-blur-md">
                     <div className="text-[11px] font-medium text-cyan-200">
                       Scanning &amp; Identifying...
                     </div>
@@ -699,7 +699,7 @@ export default function BiometricScanner({
             )}
 
             {mode === "enroll" && activeStep && (
-              <div className="absolute inset-x-3 bottom-3 rounded-xl border border-cyan-400/30 bg-slate-950/85 px-4 py-2 backdrop-blur">
+              <div className="absolute inset-x-3 bottom-3 rounded-md border border-cyan-400/30 bg-slate-950/85 px-4 py-2 backdrop-blur">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-cyan-300">
                     Angle {stepIdx + 1}/{ENROLL_STEPS.length}:{" "}
@@ -718,7 +718,7 @@ export default function BiometricScanner({
             </div>
 
             {/* Wireframe Face Mesh + Horizontal Sweeping Laser Beam */}
-            <div className="relative my-3 flex items-center justify-center rounded-xl border border-cyan-500/20 bg-slate-950/55 py-4">
+            <div className="relative my-3 flex items-center justify-center rounded-md border border-cyan-500/20 bg-slate-950/55 py-4">
               <HolographicFaceMeshSVG />
               <div className="laser-beam pointer-events-none absolute inset-x-3 h-1 rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_22px_5px_rgba(0,229,255,0.85)]" />
             </div>
