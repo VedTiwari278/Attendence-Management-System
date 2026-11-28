@@ -210,10 +210,19 @@ def test_multi_tenant_isolation_and_full_flow(monkeypatch):
             )
             assert att_cross.status_code == 401
 
-            # 6. Dashboard stats + CSV export check
+            # 6. Dashboard stats, Admin Member Profile & Report, and CSV export check
             dash = await client.get("/api/org/dashboard?date=2026-11-28", headers=headers_a)
             assert dash.status_code == 200
             assert dash.json()["present_today"] == 1
+
+            member_rep = await client.get(f"/api/attendance/member/{student_a['id']}", headers=headers_a)
+            assert member_rep.status_code == 200, member_rep.text
+            assert member_rep.json()["member"]["id"] == student_a["id"]
+            assert len(member_rep.json()["logs"]) == 1
+
+            # Cross-tenant guard: Org B cannot read Org A's member attendance report
+            cross_rep = await client.get(f"/api/attendance/member/{student_a['id']}", headers=headers_b)
+            assert cross_rep.status_code == 404
 
             csv_res = await client.get("/api/attendance/export?date=2026-11-28", headers=headers_a)
             assert csv_res.status_code == 200

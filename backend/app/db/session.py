@@ -49,13 +49,6 @@ def init_db() -> None:
             conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS late_minutes INTEGER NOT NULL DEFAULT 0;"))
             conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS early_leave_minutes INTEGER NOT NULL DEFAULT 0;"))
             conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS attendance_credit DOUBLE PRECISION NOT NULL DEFAULT 1.0;"))
-            conn.execute(
-                text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_open_checkin_per_day "
-                    "ON attendance_logs (organization_id, member_id, attendance_date) "
-                    "WHERE check_out_at IS NULL;"
-                )
-            )
         else:
             user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users);")).fetchall()]
             if "full_name" not in user_cols:
@@ -70,13 +63,34 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN early_leave_minutes INTEGER NOT NULL DEFAULT 0;"))
             if "attendance_credit" not in att_cols:
                 conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN attendance_credit FLOAT NOT NULL DEFAULT 1.0;"))
-            conn.execute(
-                text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_open_checkin_per_day "
-                    "ON attendance_logs (organization_id, member_id, attendance_date) "
-                    "WHERE check_out_at IS NULL;"
-                )
+
+        # Clean up any legacy duplicate open check-ins on the same day before creating unique index
+        conn.execute(
+            text(
+                "UPDATE attendance_logs "
+                "SET check_out_at = check_in_at, "
+                "    duration_minutes = COALESCE(duration_minutes, 0) "
+                "WHERE id IN ("
+                "  SELECT id FROM ("
+                "    SELECT id, "
+                "           ROW_NUMBER() OVER ("
+                "             PARTITION BY organization_id, member_id, attendance_date "
+                "             ORDER BY check_in_at DESC, id DESC"
+                "           ) AS rn "
+                "    FROM attendance_logs "
+                "    WHERE check_out_at IS NULL"
+                "  ) ranked "
+                "  WHERE ranked.rn > 1"
+                ");"
             )
+        )
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_open_checkin_per_day "
+                "ON attendance_logs (organization_id, member_id, attendance_date) "
+                "WHERE check_out_at IS NULL;"
+            )
+        )
 
 
 def get_db():
