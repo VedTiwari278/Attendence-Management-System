@@ -13,6 +13,11 @@ export function setToken(token) {
 }
 
 export async function apiRequest(path, options = {}) {
+  if (import.meta.env.PROD && !API_BASE) {
+    throw new Error(
+      'Backend API URL not configured. Add VITE_API_URL in Vercel Project Settings -> Environment Variables (Production) and Redeploy.'
+    );
+  }
   const token = getToken();
   const headers = {
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
