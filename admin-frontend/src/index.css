@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes laserSweep {
+  0% {
+    top: 8%;
+    opacity: 0.35;
+  }
+  50% {
+    top: 86%;
+    opacity: 1;
+  }
+  100% {
+    top: 8%;
+    opacity: 0.35;
+  }
+}
+
+@keyframes hudRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cyber-bg {
+  background-color: #020817;
+  background-image:
+    radial-gradient(circle at 18% 20%, rgba(0, 229, 255, 0.14), transparent 40%),
+    radial-gradient(circle at 82% 25%, rgba(99, 102, 241, 0.18), transparent 45%),
+    radial-gradient(circle at 50% 85%, rgba(14, 165, 233, 0.12), transparent 45%),
+    linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 42px 42px, 42px 42px;
+}
+
+.glass-panel {
+  background: rgba(6, 19, 49, 0.62);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.laser-beam {
+  animation: laserSweep 2.6s ease-in-out infinite;
+}
+
+.hud-spin {
+  animation: hudRotate 12s linear infinite;
+}

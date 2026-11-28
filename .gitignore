@@ -1,0 +1,18 @@
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+*.db
+backend/.env
+backend/uploads/
+backend/test_uploads/
+backend/models/*.onnx
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+admin-frontend/node_modules/
+admin-frontend/dist/
+admin-frontend/.env
