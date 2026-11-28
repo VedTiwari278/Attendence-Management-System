@@ -53,7 +53,20 @@ function estimateHeadPose(landmarks) {
   return { yaw, pitch };
 }
 
-function computeMirroredFaceBox(landmarks) {
+function getCoverProjection(video, container) {
+  const vw = video?.videoWidth || 640;
+  const vh = video?.videoHeight || 480;
+  const cw = container?.clientWidth || vw;
+  const ch = container?.clientHeight || vh;
+  const scale = Math.max(cw / vw, ch / vh);
+  const drawnW = vw * scale;
+  const drawnH = vh * scale;
+  const offsetX = (cw - drawnW) / 2;
+  const offsetY = (ch - drawnH) / 2;
+  return { cw, ch, drawnW, drawnH, offsetX, offsetY };
+}
+
+function computeMirroredFaceBox(landmarks, video, container) {
   let minX = 1;
   let maxX = 0;
   let minY = 1;
@@ -67,16 +80,152 @@ function computeMirroredFaceBox(landmarks) {
   }
   const padX = (maxX - minX) * 0.08;
   const padY = (maxY - minY) * 0.1;
-  const leftPct = Math.max(0, (1 - Math.min(1, maxX + padX)) * 100);
-  const rightPct = Math.min(100, (1 - Math.max(0, minX - padX)) * 100);
-  const topPct = Math.max(0, (minY - padY) * 100);
-  const bottomPct = Math.min(100, (maxY + padY) * 100);
+  const { cw, ch, drawnW, drawnH, offsetX, offsetY } = getCoverProjection(video, container);
+  const leftPx = offsetX + (1 - Math.min(1, maxX + padX)) * drawnW;
+  const rightPx = offsetX + (1 - Math.max(0, minX - padX)) * drawnW;
+  const topPx = offsetY + Math.max(0, minY - padY) * drawnH;
+  const bottomPx = offsetY + Math.min(1, maxY + padY) * drawnH;
+  const leftPct = Math.max(0, Math.min(92, (leftPx / cw) * 100));
+  const rightPct = Math.max(leftPct + 8, Math.min(100, (rightPx / cw) * 100));
+  const topPct = Math.max(0, Math.min(90, (topPx / ch) * 100));
+  const bottomPct = Math.max(topPct + 10, Math.min(100, (bottomPx / ch) * 100));
   return {
     leftPct,
     topPct,
-    widthPct: Math.max(8, rightPct - leftPct),
-    heightPct: Math.max(10, bottomPct - topPct),
+    widthPct: rightPct - leftPct,
+    heightPct: bottomPct - topPct,
   };
+}
+
+function drawLandmarkConnections(ctx, landmarks, connections, proj, color, lineWidth, alpha) {
+  if (!connections || connections.length === 0) return;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  for (let i = 0; i < connections.length; i += 1) {
+    const conn = connections[i];
+    const p1 = landmarks[conn.start];
+    const p2 = landmarks[conn.end];
+    if (!p1 || !p2) continue;
+    ctx.moveTo(proj.offsetX + (1 - p1.x) * proj.drawnW, proj.offsetY + p1.y * proj.drawnH);
+    ctx.lineTo(proj.offsetX + (1 - p2.x) * proj.drawnW, proj.offsetY + p2.y * proj.drawnH);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawExactFaceMesh(canvas, video, landmarks, faceLandmarkerClass, status) {
+  if (!canvas || !video || !landmarks || !faceLandmarkerClass) return;
+  const proj = getCoverProjection(video, canvas);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const targetW = Math.round(proj.cw * dpr);
+  const targetH = Math.round(proj.ch * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, proj.cw, proj.ch);
+
+  const primary =
+    status === "matched"
+      ? "#34d399"
+      : status === "unknown"
+        ? "#fb7185"
+        : "#00e5ff";
+  const meshTone =
+    status === "matched"
+      ? "#6ee7b7"
+      : status === "unknown"
+        ? "#fda4af"
+        : "#38bdf8";
+
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_TESSELATION,
+    proj,
+    meshTone,
+    0.65,
+    0.34,
+  );
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_FACE_OVAL,
+    proj,
+    primary,
+    1.45,
+    0.9,
+  );
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_LEFT_EYE,
+    proj,
+    primary,
+    1.35,
+    0.92,
+  );
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_RIGHT_EYE,
+    proj,
+    primary,
+    1.35,
+    0.92,
+  );
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_LEFT_EYEBROW,
+    proj,
+    meshTone,
+    1.25,
+    0.85,
+  );
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_RIGHT_EYEBROW,
+    proj,
+    meshTone,
+    1.25,
+    0.85,
+  );
+  drawLandmarkConnections(
+    ctx,
+    landmarks,
+    faceLandmarkerClass.FACE_LANDMARKS_LIPS,
+    proj,
+    primary,
+    1.3,
+    0.88,
+  );
+
+  // Subtle glowing key biometric feature nodes directly on the face
+  const keyNodes = [1, 10, 33, 133, 152, 263, 362, 61, 291, 234, 454];
+  ctx.save();
+  ctx.fillStyle = primary;
+  for (let i = 0; i < keyNodes.length; i += 1) {
+    const pt = landmarks[keyNodes[i]];
+    if (!pt) continue;
+    ctx.beginPath();
+    ctx.arc(
+      proj.offsetX + (1 - pt.x) * proj.drawnW,
+      proj.offsetY + pt.y * proj.drawnH,
+      2.3,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function matchesTargetAngle(angleKey, pose) {
@@ -90,11 +239,11 @@ function matchesTargetAngle(angleKey, pose) {
   return false;
 }
 
-function HolographicFaceMeshSVG() {
+function HolographicFaceMeshSVG({ className = "h-full w-full" }) {
   return (
     <svg
       viewBox="0 0 200 240"
-      className="mx-auto h-52 w-44 drop-shadow-[0_0_12px_rgba(0,229,255,0.65)]"
+      className={`${className} drop-shadow-[0_0_12px_rgba(0,229,255,0.65)]`}
     >
       <g fill="none" stroke="#38bdf8" strokeWidth="1.25" strokeOpacity="0.88">
         <polygon points="100,20 62,38 42,82 46,145 72,196 100,218 128,196 154,145 158,82 138,38" />
@@ -164,10 +313,13 @@ export default function BiometricScanner({
 }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const overlayCanvasRef = useRef(null);
   const streamRef = useRef(null);
   const landmarkerRef = useRef(null);
+  const faceLandmarkerClassRef = useRef(null);
   const rafRef = useRef(null);
   const identifyingRef = useRef(false);
+  const identifyStatusRef = useRef(null);
   const lastIdentifyAtRef = useRef(0);
   const lastFaceSeenAtRef = useRef(0);
   const autoMarkedRef = useRef(false);
@@ -184,6 +336,10 @@ export default function BiometricScanner({
   const [autoMarkOnBlink, setAutoMarkOnBlink] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
   const [capturedFrames, setCapturedFrames] = useState({});
+
+  useEffect(() => {
+    identifyStatusRef.current = identifyState?.status || null;
+  }, [identifyState]);
 
   const activeStep = ENROLL_STEPS[stepIdx];
 
@@ -221,11 +377,20 @@ export default function BiometricScanner({
       });
 
       if (res.face_box && !mediapipeActive) {
+        const proj = getCoverProjection(videoRef.current, overlayCanvasRef.current);
+        const leftPx = proj.offsetX + (1 - (res.face_box.x + res.face_box.w)) * proj.drawnW;
+        const rightPx = proj.offsetX + (1 - res.face_box.x) * proj.drawnW;
+        const topPx = proj.offsetY + res.face_box.y * proj.drawnH;
+        const bottomPx = proj.offsetY + (res.face_box.y + res.face_box.h) * proj.drawnH;
+        const leftPct = Math.max(0, Math.min(92, (leftPx / proj.cw) * 100));
+        const rightPct = Math.max(leftPct + 8, Math.min(100, (rightPx / proj.cw) * 100));
+        const topPct = Math.max(0, Math.min(90, (topPx / proj.ch) * 100));
+        const bottomPct = Math.max(topPct + 10, Math.min(100, (bottomPx / proj.ch) * 100));
         setFaceBox({
-          leftPct: Math.max(0, (1 - (res.face_box.x + res.face_box.w)) * 100),
-          topPct: Math.max(0, res.face_box.y * 100),
-          widthPct: Math.max(8, res.face_box.w * 100),
-          heightPct: Math.max(10, res.face_box.h * 100),
+          leftPct,
+          topPct,
+          widthPct: rightPct - leftPct,
+          heightPct: bottomPct - topPct,
         });
       }
 
@@ -293,6 +458,7 @@ export default function BiometricScanner({
           numFaces: 1,
         });
         if (!cancelled) {
+          faceLandmarkerClassRef.current = FaceLandmarker;
           landmarkerRef.current = landmarker;
           setMediapipeActive(true);
         }
@@ -339,7 +505,14 @@ export default function BiometricScanner({
           if (hasFace) {
             const landmarks = result.faceLandmarks[0];
             lastFaceSeenAtRef.current = Date.now();
-            setFaceBox(computeMirroredFaceBox(landmarks));
+            setFaceBox(computeMirroredFaceBox(landmarks, video, overlayCanvasRef.current));
+            drawExactFaceMesh(
+              overlayCanvasRef.current,
+              video,
+              landmarks,
+              faceLandmarkerClassRef.current,
+              identifyStatusRef.current,
+            );
 
             const blendshapes = result.faceBlendshapes?.[0]?.categories || [];
             const blinkL =
@@ -390,6 +563,11 @@ export default function BiometricScanner({
           } else {
             holdCounter = 0;
             setAutoCaptureHold(0);
+            const ov = overlayCanvasRef.current;
+            if (ov) {
+              const ovCtx = ov.getContext("2d");
+              ovCtx?.clearRect(0, 0, ov.width, ov.height);
+            }
             if (Date.now() - lastFaceSeenAtRef.current > 900) {
               setFaceBox(null);
               setIdentifyState(null);
@@ -578,24 +756,34 @@ export default function BiometricScanner({
           {cameraError}
         </Alert>
       ) : (
-        <div className="grid w-full gap-4 lg:grid-cols-12">
-          <div className="relative overflow-hidden rounded-md border border-cyan-400/35 bg-black shadow-[0_0_30px_rgba(0,229,255,0.14)] lg:col-span-7">
+        <Stack spacing={2} sx={{ width: "100%" }}>
+          {/* Unified Full-Width Live Scanner Canvas + Exact Face Mesh Mask + Inline Loader */}
+          <div className="relative w-full overflow-hidden rounded-md border border-cyan-400/35 bg-black shadow-[0_0_30px_rgba(0,229,255,0.14)]">
             <video
               ref={videoRef}
               playsInline
               muted
-              className="aspect-[4/5] w-full -scale-x-100 object-cover sm:aspect-video"
+              className="aspect-[4/5] max-h-[70vh] w-full -scale-x-100 object-cover sm:aspect-video"
             />
             <canvas ref={canvasRef} className="hidden" />
+            <canvas
+              ref={overlayCanvasRef}
+              className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+            />
 
-            <div className="pointer-events-none absolute left-3 top-3 h-6 w-6 border-l-2 border-t-2 border-cyan-400" />
-            <div className="pointer-events-none absolute right-3 top-3 h-6 w-6 border-r-2 border-t-2 border-cyan-400" />
-            <div className="pointer-events-none absolute bottom-3 left-3 h-6 w-6 border-b-2 border-l-2 border-cyan-400" />
-            <div className="pointer-events-none absolute bottom-3 right-3 h-6 w-6 border-b-2 border-r-2 border-cyan-400" />
+            {/* Sweeping Laser Scan Line Directly on Live Scanner Canvas */}
+            {cameraReady && (
+              <div className="laser-beam pointer-events-none absolute inset-x-4 z-10 h-0.5 rounded-md bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_20px_4px_rgba(0,229,255,0.75)]" />
+            )}
+
+            <div className="pointer-events-none absolute left-3 top-3 z-10 h-6 w-6 border-l-2 border-t-2 border-cyan-400" />
+            <div className="pointer-events-none absolute right-3 top-3 z-10 h-6 w-6 border-r-2 border-t-2 border-cyan-400" />
+            <div className="pointer-events-none absolute bottom-14 left-3 z-10 h-6 w-6 border-b-2 border-l-2 border-cyan-400" />
+            <div className="pointer-events-none absolute bottom-14 right-3 z-10 h-6 w-6 border-b-2 border-r-2 border-cyan-400" />
 
             {faceBox ? (
               <div
-                className="pointer-events-none absolute transition-[left,top,width,height] duration-75 ease-out"
+                className="pointer-events-none absolute z-10 transition-[left,top,width,height] duration-75 ease-out"
                 style={{
                   left: `${faceBox.leftPct}%`,
                   top: `${faceBox.topPct}%`,
@@ -604,19 +792,22 @@ export default function BiometricScanner({
                 }}
               >
                 <div
-                  className={`h-full w-full rounded-md border-2 ${
+                  className={`h-full w-full rounded-md border ${
                     identifyState?.status === "matched"
-                      ? "border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.45)]"
+                      ? "border-emerald-400/75 shadow-[0_0_22px_rgba(52,211,153,0.4)]"
                       : identifyState?.status === "unknown"
-                        ? "border-rose-400 shadow-[0_0_20px_rgba(251,113,133,0.4)]"
-                        : "border-cyan-400 shadow-[0_0_20px_rgba(0,229,255,0.4)]"
+                        ? "border-rose-400/75 shadow-[0_0_18px_rgba(251,113,133,0.35)]"
+                        : "border-cyan-400/65 shadow-[0_0_18px_rgba(0,229,255,0.3)]"
                   }`}
-                />
-                <div className="hud-spin absolute right-[12%] top-[22%] h-14 w-14 rounded-md border-2 border-dashed border-cyan-300/80 shadow-[0_0_14px_rgba(0,229,255,0.5)]" />
+                >
+                  {!mediapipeActive && (
+                    <HolographicFaceMeshSVG className="h-full w-full opacity-80" />
+                  )}
+                </div>
               </div>
             ) : (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="hud-spin h-44 w-44 rounded-md border-2 border-dashed border-cyan-400/50" />
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                <div className="hud-spin h-40 w-40 rounded-md border-2 border-dashed border-cyan-400/45 sm:h-48 sm:w-48" />
               </div>
             )}
 
@@ -694,35 +885,31 @@ export default function BiometricScanner({
               </div>
             )}
 
-            {mode === "enroll" && activeStep && (
-              <div className="absolute inset-x-2 bottom-2 rounded-md border border-cyan-400/30 bg-slate-950/85 px-2.5 py-1.5 backdrop-blur sm:inset-x-3 sm:bottom-3 sm:px-4 sm:py-2">
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] sm:text-xs">
-                  <span className="font-semibold text-cyan-300">
-                    Angle {stepIdx + 1}/{ENROLL_STEPS.length}:{" "}
-                    {activeStep.title}
-                  </span>
-                  <span className="text-slate-300">{activeStep.hint}</span>
-                </div>
+            {/* Inline Scanner Loader Overlay Directly Inside Scanner Canvas */}
+            <div className="absolute inset-x-2 bottom-2 z-20 rounded-md border border-cyan-400/35 bg-slate-950/85 px-3 py-2 backdrop-blur-md sm:inset-x-3 sm:bottom-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] sm:text-xs">
+                <span className="font-semibold text-cyan-300">
+                  {mode === "enroll" && activeStep
+                    ? `Angle ${stepIdx + 1}/${ENROLL_STEPS.length}: ${activeStep.title} — ${activeStep.hint}`
+                    : submitting
+                      ? "Verifying Biometric Identity..."
+                      : identifyState?.status === "matched"
+                        ? "Biometric Face Matched"
+                        : faceDetected
+                          ? blinkDetected
+                            ? "Liveness Verified • Face Aligned"
+                            : "Face Detected • Align & Blink"
+                          : "Align Face Inside Scanner Frame"}
+                </span>
+                <span className="font-mono font-bold text-cyan-200">
+                  {submitting ? "PROCESSING..." : `SCANNING ${Math.min(100, scanPercent)}%`}
+                </span>
               </div>
-            )}
-          </div>
-
-          <div className="glass-panel relative flex flex-col justify-between overflow-hidden rounded-md p-3.5 sm:p-5 lg:col-span-5">
-            <div className="text-center text-[10px] font-bold tracking-[0.14em] text-cyan-200 sm:text-xs sm:tracking-[0.22em]">
-              FACE RECOGNITION
-            </div>
-
-            <div className="relative my-3 flex items-center justify-center rounded-md border border-cyan-500/20 bg-slate-950/55 py-4">
-              <HolographicFaceMeshSVG />
-              <div className="laser-beam pointer-events-none absolute inset-x-3 h-1 rounded-md bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_22px_5px_rgba(0,229,255,0.85)]" />
-            </div>
-
-            <div className="space-y-1.5">
               <LinearProgress
-                variant="determinate"
+                variant={submitting ? "indeterminate" : "determinate"}
                 value={Math.min(100, scanPercent)}
                 sx={{
-                  height: 10,
+                  height: 7,
                   borderRadius: '6px',
                   bgcolor: "rgba(15, 23, 42, 0.9)",
                   border: "1px solid rgba(34, 211, 238, 0.4)",
@@ -733,17 +920,13 @@ export default function BiometricScanner({
                   },
                 }}
               />
-              <Typography
-                align="center"
-                variant="caption"
-                sx={{ display: "block", color: "#bae6fd", fontWeight: 600 }}
-              >
-                scanning {scanPercent}%
-              </Typography>
             </div>
+          </div>
 
+          {/* Compact Full-Width Action Bar */}
+          <div className="glass-panel rounded-md p-3 sm:p-4">
             {mode === "enroll" ? (
-              <Stack spacing={1.5} sx={{ mt: 2 }}>
+              <Stack spacing={1.5}>
                 <div className="grid grid-cols-5 gap-1.5">
                   {ENROLL_STEPS.map((st, idx) => {
                     const img = capturedFrames[st.key];
@@ -815,11 +998,18 @@ export default function BiometricScanner({
                 </Button>
               </Stack>
             ) : (
-              <Stack spacing={1.5} sx={{ mt: 2 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                alignItems={{ xs: "stretch", sm: "center" }}
+                justifyContent="space-between"
+                gap={1.5}
+              >
                 <Stack
                   direction="row"
                   alignItems="center"
                   justifyContent="space-between"
+                  flexWrap="wrap"
+                  gap={1}
                 >
                   <Chip
                     size="small"
@@ -849,7 +1039,7 @@ export default function BiometricScanner({
                   />
                 </Stack>
 
-                <Stack direction="row" spacing={1}>
+                <Stack direction="row" spacing={1} sx={{ flex: { sm: "0 1 320px" } }}>
                   <Button
                     fullWidth
                     variant="contained"
@@ -861,7 +1051,7 @@ export default function BiometricScanner({
                     }
                     onClick={handleFaceDetectorClick}
                     sx={{
-                      py: 1.1,
+                      py: 1.05,
                       border: "1px solid rgba(0, 229, 255, 0.7)",
                       boxShadow: "0 0 18px rgba(0, 229, 255, 0.35)",
                     }}
@@ -893,7 +1083,7 @@ export default function BiometricScanner({
               </Stack>
             )}
           </div>
-        </div>
+        </Stack>
       )}
 
       <Typography
